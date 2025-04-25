@@ -1,7 +1,9 @@
 #ifndef ENCHERE_H
 #define ENCHERE_H
 
-#define ADRESSE_ENCHERES "ff12::4:5:6"
-#define PORT_LIAISON 8081
+#define ADRESSE_ENCHERES "ff12::4:5:6"  // adresse utilisée pour le groupe multicast encheres
+#define PORT_ENCHERES 8081              // port utilisé pour le multicast liaison
+
+#define T1 5 // durée d'attente en seconde
 
 #endif
