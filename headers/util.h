@@ -27,10 +27,10 @@ struct message
     u_int16_t NB;
 };
 
-int init_tcp_server();
+int init_tcp_server(int PORT);
 int join_group(char *ADRESSE, int PORT);
 struct sockaddr_in6 get_group_address(char *ADRESSE, int PORT);
-char *messageToBuf(struct message);
-struct message bufToMessage(char *buf);
+int messageToBuf(struct message, char *buffer);
+struct message bufToMessage(char *buffer);
 
 #endif

@@ -51,8 +51,7 @@ int main()
 
         new_peer.sin6_port = htons(PORT_PERSO); // on envoie le message tcp par le port perso
 
-        int sock_serv;
-        if((sock_serv = connect(socket_tcp, (struct sockaddr *)&new_peer, sizeof(new_peer))) < 0)
+        if(connect(socket_tcp, (struct sockaddr *)&new_peer, sizeof(new_peer)) < 0)
         {
             perror("main:connect");
             goto exit; // à changer par revenir à l'écoute
@@ -62,19 +61,53 @@ int main()
         struct message msg;
         memset(&msg, 0, sizeof(msg));
         msg.CODE = 4;
-        msg.ID = nb_peer; // à changer par le nombre de pairs déjà présents dans le groupe d'enchères
-        nb_peer++; // on augmente de 1 le nombre de pairs dans le groupe d'enchères 
-        msg.IP = new_peer; // à changer par une vraie adresse et pas un sockaddr_in6
-        msg.PORT = PORT_PERSO;
-        // TODO : Jalon 3, sécuriser les communications
-        msg.CLE = malloc(113);
-        memset(msg.CLE, '\0', 113);
+        msg.ID = htons(id);
 
-        int si = send(socket_tcp, &msg, sizeof(msg), 0); // TODO : changer le send &msg par l'appel de fonction de messageToBuf
+
+    // -------------------------------------------DEBUG-------------------------------------------
+        int socket_tcp_serveur = init_tcp_server(0); // 0 pour le moment, peut changer, donne un port libre
+
+        // on récupère le sockaddr_in6 de ce pair
+        struct sockaddr_in6 self_ip;
+        memset(&self_ip, 0, sizeof(self_ip));
+        socklen_t self_ip_length = sizeof(self_ip);
+        if (getsockname(socket_tcp_serveur, (struct sockaddr *)&self_ip, &self_ip_length) < 0) // on récupère l'adresse
+        {
+            perror("main:getsockname");
+            goto exit;
+        }
+        char *adresse_ip_string = malloc(sizeof(char) * INET6_ADDRSTRLEN); // on affiche l'adresse (pour le debug)
+        inet_ntop(AF_INET6, &self_ip, adresse_ip_string, INET6_ADDRSTRLEN);
+        printf("adresse ip : %s, port : %i\n", adresse_ip_string, self_ip.sin6_port);
+
+        msg.IP = self_ip; // on envoie un sockaddr_in6 de ce pair
+        msg.PORT = self_ip.sin6_port;
+        // TODO : Jalon 3, sécuriser les communications
+
+        char *buf = malloc(sizeof(msg.CODE) + sizeof(msg.ID) + sizeof(msg.IP) + sizeof(msg.PORT));
+        int size = messageToBuf(msg, buf);
+
+        int si = send(socket_tcp, buf, size, 0); // envoie du message de code4
         if(si < 0)
         {
             perror("main:send tcp");
         }
+
+        int sock_client = accept(socket_tcp_serveur, NULL, NULL);
+        char *recv_msg_5 = malloc(sizeof(char) * BUFSIZE); // pour le moment permet de debug, à convertir en struct message
+        recv(sock_client, recv_msg_5, BUFSIZE, 0);
+        printf("reçu à la fin : %s\n", recv_msg_5);
+
+        // TODO : mettre en place les threads
+
+        // TODO : free() et close() les bons pointeurs
+        close(sock_client);
+        close(socket_tcp_serveur);
+        free(adresse_ip_string);
+        free(recv_msg_5);
+        free(buf);
+
+    // -------------------------------------------DEBUG-------------------------------------------
     }
 
     exit :

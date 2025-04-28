@@ -15,14 +15,14 @@
  * initialise un serveur tcp
  * @returns le socket du serveur tcp créé
  */
-int init_tcp_server()
+int init_tcp_server(int PORT)
 {
     int sock_serv_tcp = socket(PF_INET6, SOCK_STREAM, 0);
 
     struct sockaddr_in6 adr;
     memset(&adr, 0, sizeof(adr));
     adr.sin6_family = AF_INET6;
-    adr.sin6_port = htons(PORT_PERSO);
+    adr.sin6_port = htons(PORT);
     adr.sin6_addr = in6addr_any;
 
     if(bind(sock_serv_tcp, (struct sockaddr *)&adr, sizeof(adr)) < 0)
@@ -105,19 +105,163 @@ struct sockaddr_in6 get_group_address(char *ADRESSE, int PORT)
 }
 
 /**
- * TODO : prend un struct message et copie les données dans un buffer
+ * Prend un struct message et copie les données dans le buffer
+ * TODO : mettre les htons (ou voir si on doit les avoir avant)
  * 
- * @returns le buffer remplit
+ * @returns la taille du buffer
  */
-char *messageToBuf(struct message)
+int messageToBuf(struct message msg, char *buffer)
 {
+    int index = 0;
+
+    memcpy(buffer, &(msg.CODE), sizeof(msg.CODE)); // copie du code
+    index += sizeof(msg.CODE);
+
+    if(msg.CODE != 3 && msg.CODE != 50)
+    {
+        memcpy(buffer+index, &(msg.ID), sizeof(msg.ID)); // copie de l'id
+        index += sizeof(msg.ID);
+    }
+
+    if(msg.LMESS)
+    {
+        memcpy(buffer+index, &(msg.LMESS), sizeof(msg.LMESS)); // copie de lmess
+        index += sizeof(msg.LMESS);
+
+        memcpy(buffer+index, msg.MESS, strlen(msg.MESS)); // copie de mess
+        index += strlen(msg.MESS);
+
+        buffer[index] = 0;
+        index += 1;
+    }
+
+    if(msg.LSIG)
+    {
+        memcpy(buffer+index, &(msg.LSIG), sizeof(msg.LSIG)); // copie de lsig
+        index += sizeof(msg.LSIG);
+
+        memcpy(buffer+index, msg.SIG, msg.LSIG); // copie de sig
+        index += msg.LSIG;
+
+        buffer[index] = 0;
+        index += 1;
+    }
+
+    if(msg.CODE > 3 && msg.CODE < 8)
+    {
+        memcpy(buffer+index, &(msg.IP), sizeof(msg.IP)); // copie de l'ip
+        index += sizeof(msg.IP);
+
+        memcpy(buffer+index, &(msg.PORT), sizeof(msg.PORT)); // copie du port
+        index += sizeof(msg.PORT);
+    }
+
+    if((msg.CODE == 5 || msg.CODE == 6) && strlen(msg.CLE) > 0)
+    {
+        memcpy(buffer+index, msg.CLE, strlen(msg.CLE)); // copie de la clé
+        index += strlen(msg.CLE);
+
+        buffer[index] = 0;
+        index += 1;
+    }
+
+    if(msg.CODE > 7 && msg.CODE < 17 && msg.CODE != 13)
+    {
+        memcpy(buffer+index, &(msg.NUMV), sizeof(msg.NUMV)); // copie de numv
+        index += sizeof(msg.NUMV);
+
+        if(msg.CODE != 16)
+        {
+            memcpy(buffer+index, &(msg.PRIX), sizeof(msg.PRIX)); // copie de prix
+            index += sizeof(msg.PRIX);
+        }
+    }
+
+    if(msg.CODE == 2 || msg.CODE == 7 || msg.CODE == 18)
+    {
+        memcpy(buffer+index, &(msg.NB), sizeof(msg.NB)); // copie de nb
+        index += sizeof(msg.NB);
+    }
+
+    return index;
 }
 
 /**
- * TODO : prend un buffer et retranscrit les données dans un struct message
+ * prend un buffer et retranscrit les données dans un struct message
+ * TODO : vérifier l'intégrité du message (surtout pour les chaines de caractères)
+ * TODO : rajouter tous les ntohs
+ * TODO : rajouter des commentaires
  * 
  * @returns le struct message
  */
-struct message bufToMessage(char *buf)
+struct message bufToMessage(char *buffer)
 {
+    struct message msg;
+    memset(&msg, 0, sizeof(msg));
+
+    memcpy(&(msg.CODE), buffer, sizeof(msg.CODE));
+
+    int index = 0;
+    index += sizeof(msg.CODE);
+
+    if(msg.CODE != 3 && msg.CODE != 50)
+    {
+        memcpy(&(msg.ID), buffer + index, sizeof(msg.ID));
+        index += sizeof(msg.ID);
+    }
+
+    if(msg.CODE == 1 || msg.CODE == 2) // à modifier
+    {
+        memcpy(&(msg.LMESS), buffer+index, sizeof(msg.LMESS));
+        index += sizeof(msg.LMESS);
+
+        memcpy(msg.MESS, buffer+index, msg.LMESS);
+        index += msg.LMESS;
+
+        index += 1; // pas sûr
+
+        memcpy(&(msg.LSIG), buffer+index, sizeof(msg.LSIG));
+        index += sizeof(msg.LSIG);
+
+        memcpy(msg.SIG, buffer+index, msg.LSIG);
+        index += msg.LSIG;
+
+        index += 1; // pas sûr
+    }
+
+    if(msg.CODE > 3 && msg.CODE < 8)
+    {
+        memcpy(&(msg.IP), buffer+index, sizeof(msg.IP));
+        index += sizeof(msg.IP);
+
+        memcpy(&(msg.PORT), buffer+index, sizeof(msg.PORT));
+        index += sizeof(msg.PORT);
+    }
+
+    if((msg.CODE == 5 || msg.CODE == 6) && strlen(msg.CLE) > 0) // à modifier
+    {
+        memcpy(msg.CLE, buffer+index, strlen(buffer + index));
+        index += strlen(buffer + index);
+        index += 1; // pas sûr
+    }
+
+    if(msg.CODE > 7 && msg.CODE < 17 && msg.CODE != 13)
+    {
+        memcpy(&(msg.NUMV), buffer+index, sizeof(msg.NUMV));
+        index += sizeof(msg.NUMV);
+
+        if(msg.CODE != 16)
+        {
+            memcpy(&(msg.PRIX), buffer+index, sizeof(msg.PRIX));
+            index += sizeof(msg.PRIX);
+        }
+    }
+
+    if(msg.CODE == 2 || msg.CODE == 7 || msg.CODE == 18)
+    {
+        memcpy(&(msg.NB), buffer+index, sizeof(msg.NB));
+        index += sizeof(msg.NB);
+    }
+
+    return msg;
 }
