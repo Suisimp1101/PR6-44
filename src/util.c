@@ -156,8 +156,13 @@ int messageToBuf(struct message msg, char *buffer)
         index += sizeof(msg.PORT);
     }
 
-    if((msg.CODE == 5 || msg.CODE == 6) && strlen(msg.CLE) > 0)
+    if(msg.CODE == 5 || msg.CODE == 6)
     {
+        if (msg.CLE == NULL)
+        {
+            msg.CLE = malloc(sizeof(char) * 60);
+            memset(msg.CLE, 0, sizeof(char) * 60);
+        }
         memcpy(buffer+index, msg.CLE, strlen(msg.CLE)); // copie de la clé
         index += strlen(msg.CLE);
 
@@ -188,7 +193,6 @@ int messageToBuf(struct message msg, char *buffer)
 
 /**
  * prend un buffer et retranscrit les données dans un struct message
- * TODO : vérifier l'intégrité du message (surtout pour les chaines de caractères)
  * TODO : rajouter tous les ntohs
  * TODO : rajouter des commentaires
  * 
@@ -238,11 +242,11 @@ struct message bufToMessage(char *buffer)
         index += sizeof(msg.PORT);
     }
 
-    if((msg.CODE == 5 || msg.CODE == 6) && strlen(msg.CLE) > 0) // à modifier
+    if(msg.CODE == 5 || msg.CODE == 6)
     {
         memcpy(msg.CLE, buffer+index, strlen(buffer + index));
         index += strlen(buffer + index);
-        index += 1; // pas sûr
+        index += 1;
     }
 
     if(msg.CODE > 7 && msg.CODE < 17 && msg.CODE != 13)
@@ -264,4 +268,44 @@ struct message bufToMessage(char *buffer)
     }
 
     return msg;
+}
+
+/**
+ * @returns la taille de l'espace à allouer pour un buffer en fonction du code du message
+ */
+size_t sizeof_buffer(int code)
+{
+    struct message msg;
+    memset(&msg, 0, sizeof(msg));
+    size_t size = 0;
+    size += sizeof(msg.CODE);
+
+    if(code != 3 && code != 50) 
+        size += sizeof(msg.ID);
+
+    if(code == 1 || code == 2) 
+        size += sizeof(msg.LMESS) + sizeof(msg.MESS) + sizeof(msg.LSIG) + sizeof(msg.SIG);
+
+    if(code > 3 && code < 8) 
+        size += sizeof(msg.IP) + sizeof(msg.PORT);
+
+    if(code == 5 || code == 6)
+    {
+        msg.CLE = malloc(sizeof(char) * 60);
+        memset(msg.CLE, 0, sizeof(char) * 60);
+        size += sizeof(msg.CLE);
+        free(msg.CLE);
+    }
+
+    if(code > 7 && code < 17 && code != 13)
+    {
+        size += sizeof(msg.NUMV);
+        if(code != 16)
+            size += sizeof(msg.PRIX);
+    }
+
+    if(code == 2 || code == 7 || code == 18)
+        size += sizeof(msg.NB);
+
+    return size;
 }
