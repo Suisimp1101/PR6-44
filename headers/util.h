@@ -8,7 +8,6 @@
 #define INITIAL_PRICE 1000          // prix initial d'une enchère
 
 #define INTERFACE_LOCALE "wlo1"     // interface multicast
-
 #define PORT_PERSO 8082             // port utilisé pour l'unicast
 
 struct message
@@ -32,5 +31,6 @@ int join_group(char *ADRESSE, int PORT);
 struct sockaddr_in6 get_group_address(char *ADRESSE, int PORT);
 int messageToBuf(struct message, char *buffer);
 struct message bufToMessage(char *buffer);
+size_t sizeof_buffer(int code);
 
 #endif

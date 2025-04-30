@@ -6,6 +6,6 @@
 
 #define T2 5 // durée d'attente en seconde
 
-int join_auction(int sock_udp, int sock_tcp);
+int join_auction(int sock_udp);
 
 #endif
