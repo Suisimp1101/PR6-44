@@ -78,11 +78,13 @@ int main()
             perror("main:getsockname");
             goto exit;
         }
+        /*
         char *adresse_ip_string = malloc(sizeof(char) * INET6_ADDRSTRLEN); // on affiche l'adresse (pour le debug)
         inet_ntop(AF_INET6, &self_ip, adresse_ip_string, INET6_ADDRSTRLEN);
-        printf("adresse ip : %s, port : %i\n", adresse_ip_string, self_ip.sin6_port);
+        printf("adresse ip : %s, port : %i\n", adresse_ip_string, ntohs(self_ip.sin6_port));
+        */
 
-        msg.IP = self_ip; // on envoie un sockaddr_in6 de ce pair
+        msg.IP = self_ip.sin6_addr; // on envoie un in6_addr de ce pair
         msg.PORT = self_ip.sin6_port;
 
         char *code4_buf = malloc(sizeof_buffer(4));
@@ -102,15 +104,13 @@ int main()
         recv(sock_client, code5_buf, sizeof(code5_buf), 0);
         struct message code5 = bufToMessage(code5_buf);
         free(code5_buf);
-        printf("reçu à la fin : %i\n", code5.CODE);
-
         // TODO : mettre en place les threads
 
         // TODO : free() et close() les bons pointeurs
         close(sock_client);
         close(server_tcp);
         close(client_tcp);
-        free(adresse_ip_string);
+        // free(adresse_ip_string);
 
     // -------------------------------------------DEBUG-------------------------------------------
     }
