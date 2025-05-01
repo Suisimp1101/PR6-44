@@ -18,7 +18,7 @@ struct message
     u_int8_t LSIG;          // longueur d'une signature
     char *MESS;             // le message
     char *SIG;              // la signature
-    struct sockaddr_in6 IP; // une adresse IP
+    struct in6_addr IP;     // une adresse IP
     u_int16_t PORT;         // un port
     char *CLE;              // une clé (cryptage) d'une taille de 113 octets
     u_int32_t NUMV;         // numéro de vente
