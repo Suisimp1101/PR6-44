@@ -72,10 +72,15 @@ int join_auction(int sock_udp)
 
             int client_tcp = socket(PF_INET6, SOCK_STREAM, 0); // initialisation du socket client (étape 4 du b)
             if(connect(client_tcp, (struct sockaddr *)&code4_ip, sizeof(code4_ip)) < 0)
-            {
                 perror("join_auction:connect");
-            }
-            struct message code5 = get_message(5, 0, 0, 0, NULL, NULL, NULL, 0, NULL, 0, 0, 0); // ne contient que 5 pour le moment (TODO : remplir correctement)
+
+            struct sockaddr_in6 tcp_serv_sockaddr;
+            memset(&tcp_serv_sockaddr, 0, sizeof(tcp_serv_sockaddr));
+            socklen_t tcp_serv_sockaddr_length = sizeof(tcp_serv_sockaddr);
+            if(getsockname(server_tcp, (struct sockaddr *)&tcp_serv_sockaddr, &tcp_serv_sockaddr_length) < 0)
+                perror("join_auction:getsockname");
+
+            struct message code5 = get_message(5, code4.ID+1, 0, 0, NULL, NULL, &(tcp_serv_sockaddr.sin6_addr), tcp_serv_sockaddr.sin6_port, NULL, 0, 0, 0);
             // TODO : Jalon 3 - sécuriser les communications (CLE)
             char *code5_buf = malloc(sizeof_buffer(5));
             size = messageToBuf(code5, code5_buf);
@@ -83,7 +88,19 @@ int join_auction(int sock_udp)
             send(client_tcp, code5_buf, size, 0);
             free(code5_buf);
 
-            // -----------------------------------------------------------------DEBUG-----------------------------------------------------------------
+            size = (sizeof_buffer(51) > sizeof_buffer(50)) ? sizeof_buffer(51):sizeof_buffer(50); 
+            // size vaut le max entre la taille d'un message de code 50 et 51 puisque qu'on peut recevoir l'un ou l'autre
+            char *code50_51_buf = malloc(size);
+            recv(client_tcp, code50_51_buf, size, 0);
+            struct message code50_51 = bufToMessage(code50_51_buf);
+            if(code50_51.CODE == 50)
+            {
+                printf("ID CORRECT\n");
+            }
+            else
+            { // CODE = 51
+                printf("ID INCORRECT\n");
+            }
 
             close(server_tcp);
             close(client_tcp);
