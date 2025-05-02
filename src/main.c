@@ -35,14 +35,14 @@ int main()
         struct sockaddr_in6 new_peer;
         socklen_t new_peer_length = sizeof(new_peer);
 
-        int size_of_code3 = sizeof_buffer(3); // taille de l'espace à allouer pour le message de code 3
-        char *recv_buf = malloc(size_of_code3);
-        memset(recv_buf, 0, size_of_code3);
+        int size = sizeof_buffer(3); // taille de l'espace à allouer pour le message de code 3
+        char *code3_buf = malloc(size);
+        memset(code3_buf, 0, size);
 
-        recvfrom(socket_liaison, recv_buf, size_of_code3, 0, (struct sockaddr *)&new_peer, &new_peer_length);
-        struct message code3 = bufToMessage(recv_buf);
+        recvfrom(socket_liaison, code3_buf, size, 0, (struct sockaddr *)&new_peer, &new_peer_length);
+        struct message code3 = bufToMessage(code3_buf);
 
-        free(recv_buf);
+        free(code3_buf);
 
         if (code3.CODE != 3)
         {
@@ -60,13 +60,6 @@ int main()
             goto exit; // à changer par revenir à l'écoute
         }
 
-        struct message msg;
-        memset(&msg, 0, sizeof(msg));
-        msg.CODE = 4;
-        msg.ID = htons(id);
-
-
-    // -------------------------------------------DEBUG-------------------------------------------
         int server_tcp = init_tcp_server(0); // 0 pour le moment, peut changer, donne un port libre
 
         // on récupère le sockaddr_in6 de ce pair
@@ -78,21 +71,20 @@ int main()
             perror("main:getsockname");
             goto exit;
         }
+
         /*
+        // DEBUG affiche l'adresse du socket tcp
         char *adresse_ip_string = malloc(sizeof(char) * INET6_ADDRSTRLEN); // on affiche l'adresse (pour le debug)
         inet_ntop(AF_INET6, &self_ip, adresse_ip_string, INET6_ADDRSTRLEN);
         printf("adresse ip : %s, port : %i\n", adresse_ip_string, ntohs(self_ip.sin6_port));
         */
 
-        msg.IP = self_ip.sin6_addr; // on envoie un in6_addr de ce pair
-        msg.PORT = self_ip.sin6_port;
-
+        struct message code4 = get_message(4, id, 0, 0, NULL, NULL, &self_ip.sin6_addr, self_ip.sin6_port, NULL, 0, 0, 0);
         char *code4_buf = malloc(sizeof_buffer(4));
-        int size = messageToBuf(msg, code4_buf);
+        size = messageToBuf(code4, code4_buf);
         int sent = send(client_tcp, code4_buf, size, 0); // envoie du message de code4
         free(code4_buf);
-        if(sent < 0)
-            perror("main:send tcp");
+        if(sent < 0) perror("main:send tcp");
 
         int sock_client = accept(server_tcp, NULL, NULL);
         if (sock_client < 0)
@@ -100,10 +92,15 @@ int main()
             perror("main:accept");
             goto exit;
         }
-        char *code5_buf = malloc(sizeof_buffer(5)); // pour le moment permet de debug, à convertir en struct message
-        recv(sock_client, code5_buf, sizeof(code5_buf), 0);
+        size = sizeof_buffer(5);
+        char *code5_buf = malloc(size); // pour le moment permet de debug, à convertir en struct message
+        int received = recv(sock_client, code5_buf, size, 0);
+        if(received < 0)
+            perror("main:recv");
+
         struct message code5 = bufToMessage(code5_buf);
         free(code5_buf);
+        printf("code reçu : %i\n", code5.CODE);
         // TODO : mettre en place les threads
 
         // TODO : free() et close() les bons pointeurs
@@ -111,8 +108,6 @@ int main()
         close(server_tcp);
         close(client_tcp);
         // free(adresse_ip_string);
-
-    // -------------------------------------------DEBUG-------------------------------------------
     }
 
     exit :
