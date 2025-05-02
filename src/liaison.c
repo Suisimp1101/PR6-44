@@ -22,11 +22,9 @@ int join_auction(int sock_udp)
     int server_tcp = init_tcp_server(PORT_PERSO);
     struct sockaddr_in6 adrsend = get_group_address(ADRESSE_LIAISON, PORT_LIAISON);
 
-    struct message msg;
-    memset(&msg, 0, sizeof(msg));
-    msg.CODE = 3;
+    struct message code3 = get_message(3, 0, 0, 0, NULL, NULL, NULL, 0, NULL, 0, 0, 0); // contient que 3 (les autres paramètres seront ignorés)
     char *code3_buf = malloc(sizeof_buffer(3));
-    int size = messageToBuf(msg, code3_buf);
+    int size = messageToBuf(code3, code3_buf);
 
     struct timeval timeout;
     fd_set readfds;
@@ -55,24 +53,17 @@ int join_auction(int sock_udp)
             free(code3_buf);
             int sock_client = accept(server_tcp, NULL, NULL); // serveur tcp accepte une connexion d'un pair faisant partie du système d'enchères
 
-            int size = sizeof_buffer(4);
+            size = sizeof_buffer(4);
             char *code4_buf = malloc(size);
             int received = recv(sock_client, code4_buf, size, 0); // on récupère les infos du pair faisant partie du système d'enchères
             if(received != size)
-            {
                 perror("join_auction:recv");
-                return 0;
-            }
             struct message code4 = bufToMessage(code4_buf); // on convertit les données en un struct message
 
-            struct sockaddr_in6 code4_ip;
-            memset(&code4_ip, 0, sizeof(code4_ip));
-            code4_ip.sin6_family = AF_INET6;
-            code4_ip.sin6_addr = code4.IP;
-            code4_ip.sin6_port = code4.PORT;
+            struct sockaddr_in6 code4_ip = get_sockaddr(code4.IP, code4.PORT);
 
-            // -----------------------------------------------------------------DEBUG-----------------------------------------------------------------
             /*
+            // DEBUG : affiche l'adresse de connexion reçue dans le message de code 4
             char *adresse_ip_string = malloc(sizeof(char) * INET6_ADDRSTRLEN); // affichage de l'adresse reçue du message de code 4
             inet_ntop(AF_INET6, &code4_ip, adresse_ip_string, INET6_ADDRSTRLEN);
             printf("code reçu : %i, adresse : %s, ntohs(port) : %i\n", code4.CODE, adresse_ip_string, ntohs(code4.PORT));
@@ -84,10 +75,8 @@ int join_auction(int sock_udp)
             {
                 perror("join_auction:connect");
             }
-
-            struct message code5;
-            memset(&code5, 0, sizeof(code5)); // TODO : Jalon 3 - sécuriser les communications (CLE)
-            code5.CODE = 5;
+            struct message code5 = get_message(5, 0, 0, 0, NULL, NULL, NULL, 0, NULL, 0, 0, 0); // ne contient que 5 pour le moment (TODO : remplir correctement)
+            // TODO : Jalon 3 - sécuriser les communications (CLE)
             char *code5_buf = malloc(sizeof_buffer(5));
             size = messageToBuf(code5, code5_buf);
 

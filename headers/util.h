@@ -26,11 +26,13 @@ struct message
     u_int16_t NB;
 };
 
+struct sockaddr_in6 get_sockaddr(struct in6_addr ADRESSE, int PORT);
 int init_tcp_server(int PORT);
 int join_group(char *ADRESSE, int PORT);
 struct sockaddr_in6 get_group_address(char *ADRESSE, int PORT);
 int messageToBuf(struct message, char *buffer);
 struct message bufToMessage(char *buffer);
-size_t sizeof_buffer(int code);
+size_t sizeof_buffer(u_int8_t code);
+struct message get_message(u_int8_t code, u_int16_t id, u_int8_t lmess, u_int8_t lsig, char *mess, char *sig, struct in6_addr *ip, u_int16_t port, char *cle, u_int32_t numv, u_int32_t prix, u_int16_t nb);
 
 #endif

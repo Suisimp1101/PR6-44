@@ -12,6 +12,21 @@
 #include "util.h"
 
 /**
+ * @returns le sockaddr_in6 d'une adresse et d'un port
+ */
+struct sockaddr_in6 get_sockaddr(struct in6_addr ADRESSE, int PORT)
+{
+    struct sockaddr_in6 address;
+    memset(&address, 0, sizeof(address));
+
+    address.sin6_family = AF_INET6;
+    address.sin6_addr = ADRESSE;
+    address.sin6_port = PORT;
+
+    return address;
+}
+
+/**
  * initialise un serveur tcp
  * @returns le socket du serveur tcp créé
  */
@@ -19,11 +34,7 @@ int init_tcp_server(int PORT)
 {
     int sock_serv_tcp = socket(PF_INET6, SOCK_STREAM, 0);
 
-    struct sockaddr_in6 adr;
-    memset(&adr, 0, sizeof(adr));
-    adr.sin6_family = AF_INET6;
-    adr.sin6_port = htons(PORT);
-    adr.sin6_addr = in6addr_any;
+    struct sockaddr_in6 adr = get_sockaddr(in6addr_any, htons(PORT));
 
     if(bind(sock_serv_tcp, (struct sockaddr *)&adr, sizeof(adr)) < 0)
     {
@@ -58,11 +69,7 @@ int join_group(char *ADRESSE, int PORT)
         goto error;
     }
 
-    struct sockaddr_in6 adr;
-    memset(&adr, 0, sizeof(adr));
-    adr.sin6_family = AF_INET6;
-    adr.sin6_addr = in6addr_any;
-    adr.sin6_port = htons(PORT);
+    struct sockaddr_in6 adr = get_sockaddr(in6addr_any, htons(PORT));
 
     if (bind(sock, (struct sockaddr *)&adr, sizeof(adr)) == -1)
     {
@@ -106,7 +113,6 @@ struct sockaddr_in6 get_group_address(char *ADRESSE, int PORT)
 
 /**
  * Prend un struct message et copie les données dans le buffer
- * TODO : mettre les htons (ou voir si on doit les avoir avant)
  * 
  * @returns la taille du buffer
  */
@@ -119,6 +125,7 @@ int messageToBuf(struct message msg, char *buffer)
 
     if(msg.CODE != 3 && msg.CODE != 50)
     {
+        msg.ID = htons(msg.ID);
         memcpy(buffer+index, &(msg.ID), sizeof(msg.ID)); // copie de l'id
         index += sizeof(msg.ID);
     }
@@ -152,7 +159,7 @@ int messageToBuf(struct message msg, char *buffer)
         memcpy(buffer+index, &(msg.IP), sizeof(msg.IP)); // copie de l'ip
         index += sizeof(msg.IP);
 
-        memcpy(buffer+index, &(msg.PORT), sizeof(msg.PORT)); // copie du port
+        memcpy(buffer+index, &(msg.PORT), sizeof(msg.PORT)); // copie du port (à htons avant l'appel de fonction)
         index += sizeof(msg.PORT);
     }
 
@@ -172,11 +179,13 @@ int messageToBuf(struct message msg, char *buffer)
 
     if(msg.CODE > 7 && msg.CODE < 17 && msg.CODE != 13)
     {
+        msg.NUMV = htonl(msg.NUMV);
         memcpy(buffer+index, &(msg.NUMV), sizeof(msg.NUMV)); // copie de numv
         index += sizeof(msg.NUMV);
 
         if(msg.CODE != 16)
         {
+            msg.PRIX = htonl(msg.PRIX);
             memcpy(buffer+index, &(msg.PRIX), sizeof(msg.PRIX)); // copie de prix
             index += sizeof(msg.PRIX);
         }
@@ -184,6 +193,7 @@ int messageToBuf(struct message msg, char *buffer)
 
     if(msg.CODE == 2 || msg.CODE == 7 || msg.CODE == 18)
     {
+        msg.NB = htons(msg.NB);
         memcpy(buffer+index, &(msg.NB), sizeof(msg.NB)); // copie de nb
         index += sizeof(msg.NB);
     }
@@ -193,8 +203,6 @@ int messageToBuf(struct message msg, char *buffer)
 
 /**
  * prend un buffer et retranscrit les données dans un struct message
- * TODO : rajouter tous les ntohs
- * TODO : rajouter des commentaires
  * 
  * @returns le struct message
  */
@@ -211,6 +219,7 @@ struct message bufToMessage(char *buffer)
     if(msg.CODE != 3 && msg.CODE != 50)
     {
         memcpy(&(msg.ID), buffer + index, sizeof(msg.ID));
+        msg.ID = ntohs(msg.ID);
         index += sizeof(msg.ID);
     }
 
@@ -252,11 +261,13 @@ struct message bufToMessage(char *buffer)
     if(msg.CODE > 7 && msg.CODE < 17 && msg.CODE != 13)
     {
         memcpy(&(msg.NUMV), buffer+index, sizeof(msg.NUMV));
+        msg.NUMV = ntohl(msg.NUMV);
         index += sizeof(msg.NUMV);
 
         if(msg.CODE != 16)
         {
             memcpy(&(msg.PRIX), buffer+index, sizeof(msg.PRIX));
+            msg.PRIX = ntohl(msg.PRIX);
             index += sizeof(msg.PRIX);
         }
     }
@@ -264,6 +275,7 @@ struct message bufToMessage(char *buffer)
     if(msg.CODE == 2 || msg.CODE == 7 || msg.CODE == 18)
     {
         memcpy(&(msg.NB), buffer+index, sizeof(msg.NB));
+        msg.NB = ntohs(msg.NB);
         index += sizeof(msg.NB);
     }
 
@@ -273,7 +285,7 @@ struct message bufToMessage(char *buffer)
 /**
  * @returns la taille de l'espace à allouer pour un buffer en fonction du code du message
  */
-size_t sizeof_buffer(int code)
+size_t sizeof_buffer(u_int8_t code)
 {
     struct message msg;
     memset(&msg, 0, sizeof(msg));
@@ -308,4 +320,52 @@ size_t sizeof_buffer(int code)
         size += sizeof(msg.NB);
 
     return size;
+}
+
+/**
+ * Construit et renvoie un struct message avec les paramètres donnés
+ * Si un paramètre ne concerne pas le message à envoyer (qu'on détermine en fonction du code) il est ignoré
+ * 
+ * TODO : supprimer les if(x != NULL) (servent de debug pour le moment)
+ * 
+ * @returns le struct message construit à partir des paramètres
+ */
+struct message get_message(u_int8_t code, u_int16_t id, u_int8_t lmess, u_int8_t lsig, char *mess, char *sig, struct in6_addr *ip, u_int16_t port, char *cle, u_int32_t numv, u_int32_t prix, u_int16_t nb)
+{
+    struct message msg;
+    memset(&msg, 0, sizeof(msg));
+
+    msg.CODE = code;
+
+    if(code != 3 && code != 50)
+        msg.ID = id;
+
+    if(code == 1 || code == 2)
+    {
+        msg.LMESS = lmess;
+        if(mess != NULL) msg.MESS = mess;
+        msg.LSIG = lsig;
+        if(sig != NULL) msg.SIG = sig;
+    }
+
+    if(code > 3 && code < 8)
+    {
+        if(ip != NULL) msg.IP = *ip;
+        msg.PORT = port;
+    }
+
+    if(code == 5 || code == 6)
+        if(cle != NULL) msg.CLE = cle;
+
+    if(code > 7 && code < 17 && code != 13)
+    {
+        msg.NUMV = numv;
+        if(code != 16)
+            msg.PRIX = prix;
+    }
+
+    if(code == 2 || code == 7 || code == 18)
+        msg.NB = nb;
+
+    return msg;
 }
