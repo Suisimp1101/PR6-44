@@ -369,3 +369,116 @@ struct message get_message(u_int8_t code, u_int16_t id, u_int8_t lmess, u_int8_t
 
     return msg;
 }
+
+/**
+ * affiche le contenu d'un struct message
+ */
+void print_message(struct message msg)
+{
+    printf("-------------------------------\n");
+    printf("CODE : %i\n", msg.CODE);
+
+    if(msg.CODE != 3 && msg.CODE != 50) 
+        printf("ID : %i\n", msg.ID);
+
+    if(msg.CODE == 1 || msg.CODE == 2)
+        printf("LMESS : %i\nMESS : %s\nLSIG : %i\nSIG : %s\n", msg.LMESS, msg.MESS, msg.LSIG, msg.SIG);
+
+    if(msg.CODE > 3 && msg.CODE < 8)
+    {
+        struct sockaddr_in6 ip_to_print = get_sockaddr(msg.IP, msg.PORT);
+        char *ip_address_buffer = malloc(sizeof(char) * INET6_ADDRSTRLEN);
+        inet_ntop(AF_INET6, &ip_to_print, ip_address_buffer, INET6_ADDRSTRLEN);
+        printf("IP : %s\n", ip_address_buffer);
+        printf("PORT : %i\n", ntohs(msg.PORT));
+        free(ip_address_buffer);
+    }
+
+    if(msg.CODE == 5 || msg.CODE == 6)
+    {
+        if(msg.CLE == NULL) 
+            printf("PAS DE CLE\n");
+        else
+            printf("CLE : %s\n", msg.CLE);
+    }
+
+    if(msg.CODE > 7 && msg.CODE < 17 && msg.CODE != 13)
+    {
+        printf("NUMV : %i\n", msg.NUMV);
+        if(msg.CODE != 16)
+            printf("PRIX : %i\n", msg.PRIX);
+    }
+
+    if(msg.CODE == 2 || msg.CODE == 7 || msg.CODE == 18)
+        printf("NB : %i\n", msg.NB);
+
+    printf("-------------------------------\n");
+}
+
+/**
+ * @returns le struct peer_info d'un message
+ */
+struct peer_info get_peer_info(struct message msg)
+{
+    struct peer_info info;
+    memset(&info, 0, sizeof(info));
+
+    info.ID = msg.ID;
+    info.IP = msg.IP;
+    info.PORT = msg.PORT;
+    info.CLE = msg.CLE;
+
+    return info;
+}
+
+/**
+ * ajoute un élément (peer_info) en tête de liste
+ * 
+ * @returns la nouvelle liste (le pointeur est correctement placé)
+ */
+struct peer_info_list *add_peer_info(struct peer_info_list *list, struct peer_info info)
+{
+    struct peer_info_list *new_list = malloc(sizeof(struct peer_info_list));
+    memset(new_list, 0, sizeof(struct peer_info_list));
+    new_list->peer = info;
+    new_list->next = list;
+    return new_list;
+}
+
+/**
+ * Envoie un message à tous les pairs enregistrés dans la liste peer_info_list
+ * 
+ * @returns le nombre d'échec d'envoi de message (donc le nombre de pair n'ayant pas reçu le message)
+ */
+int send_to_list(struct message msg, struct peer_info_list *list)
+{
+    struct peer_info_list *visiting_list = list; // pointeur parcourant la liste
+    int sockfd; // contient le socket utilisé pour envoyer les messages
+    struct sockaddr_in6 current_peer; // adresse à laquelle on doit envoyer un message
+    char *buf_of_msg = malloc(sizeof_buffer(msg.CODE)); // message à envoyer
+    int size = messageToBuf(msg, buf_of_msg);
+    int errors = 0; // le nombre d'erreur (messages non envoyés)
+    while(visiting_list != NULL)
+    {
+        sockfd = socket(AF_INET6, SOCK_STREAM, 0);
+        current_peer = get_sockaddr(visiting_list->peer.IP, visiting_list->peer.PORT);
+
+        if(connect(sockfd, (struct sockaddr *)&current_peer, sizeof(current_peer)) < 0)
+        {
+            perror("send_to_list:connect");
+            errors++;
+            continue;
+        }
+
+        if(send(sockfd, buf_of_msg, size, 0) < 0)
+        {
+            perror("send_to_list:send");
+            errors++;
+            continue;
+        }
+        
+        close(sockfd);
+    }
+
+    return errors;
+}

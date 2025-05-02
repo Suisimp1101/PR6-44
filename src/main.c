@@ -18,6 +18,7 @@ int socket_liaison;     // socket udp utilisé pour recevoir des messages du gro
 
 int id;                 // id du pair
 int nb_peer;            // nombre de pairs dans le groupe d'enchères
+struct peer_info_list *peer_list = NULL;    // liste des infos des autres pairs dans l'enchère (on l'initialise vide)
 
 int main()
 {
@@ -77,6 +78,7 @@ int main()
         char *adresse_ip_string = malloc(sizeof(char) * INET6_ADDRSTRLEN); // on affiche l'adresse (pour le debug)
         inet_ntop(AF_INET6, &self_ip, adresse_ip_string, INET6_ADDRSTRLEN);
         printf("adresse ip : %s, port : %i\n", adresse_ip_string, ntohs(self_ip.sin6_port));
+        // free(adresse_ip_string);
         */
 
         struct message code4 = get_message(4, id, 0, 0, NULL, NULL, &self_ip.sin6_addr, self_ip.sin6_port, NULL, 0, 0, 0);
@@ -100,14 +102,37 @@ int main()
 
         struct message code5 = bufToMessage(code5_buf);
         free(code5_buf);
-        printf("code reçu : %i\n", code5.CODE);
+        print_message(code5);
+        if(code5.ID == nb_peer)
+        {
+            struct message code50 = get_message(50, 0, 0, 0, NULL, NULL, NULL, 0, NULL, 0, 0, 0);
+            char *code50_buf = malloc(sizeof_buffer(50));
+            size = messageToBuf(code50, code50_buf);
+            send(sock_client, code50_buf, size, 0);
+            free(code50_buf);
+        }
+        else
+        {
+            struct message code51 = get_message(51, nb_peer, 0, 0, NULL, NULL, NULL, 0, NULL, 0, 0, 0);
+            char *code51_buf = malloc(sizeof_buffer(51));
+            size = messageToBuf(code51, code51_buf);
+            send(sock_client, code51_buf, size, 0);
+            free(code51_buf);
+            code5.ID = nb_peer;
+        }
+
+        struct message code6 = get_message(6, code5.ID, 0, 0, NULL, NULL, &(code5.IP), code5.PORT, NULL, 0, 0, 0); // TODO : Ajouter les clés (Jalon 3)
+        size = send_to_list(code6, peer_list);
+        if(size > 0)
+        {
+            printf("ERREUR : %i / %i pairs ont reçu le message\n", nb_peer-1-size, nb_peer-1);
+        }
         // TODO : mettre en place les threads
 
         // TODO : free() et close() les bons pointeurs
         close(sock_client);
         close(server_tcp);
         close(client_tcp);
-        // free(adresse_ip_string);
     }
 
     exit :
