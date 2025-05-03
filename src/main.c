@@ -12,6 +12,11 @@
 #include "liaison.h"
 #include "enchere.h"
 
+#include "message.h"
+#include "peer_info.h"
+
+#include "debug.h"
+
 int socket_udp_send;    // socket udp utilisé pour envoyer des messages en multicast
 int socket_encheres;    // socket udp utilisé pour recevoir des messages du groupe enchères
 int socket_liaison;     // socket udp utilisé pour recevoir des messages du groupe liaison
@@ -126,7 +131,7 @@ int main()
         {
             printf("ERREUR : %i / %i messages envoyés\n", nb_peer-1-size, nb_peer-1);
         }
-        /* ------------------------------------------------DEBUG------------------------------------------------*/
+
         struct message code7 = get_message(7, id, 0, 0, NULL, NULL, &(self_ip.sin6_addr), self_ip.sin6_port,  NULL, 0, 0, nb_peer);
         size_t size_info = sizeof_peerinfo_list(peer_list);
         char *code7_buf = malloc(sizeof_buffer(7) + size_info);
@@ -135,7 +140,6 @@ int main()
         send(sock_client, code7_buf, size, 0);
         print_peerinfo_list(peer_list);
 
-        /* ------------------------------------------------DEBUG------------------------------------------------*/
         // TODO : mettre en place les threads
 
         // TODO : free() et close() les bons pointeurs

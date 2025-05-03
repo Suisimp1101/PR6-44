@@ -8,8 +8,12 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include "util.h"
 #include "liaison.h"
+#include "util.h"
+#include "message.h"
+#include "peer_info.h"
+
+#include "debug.h"
 
 /**
  * fonction qui multidiffuse sur l’adresse liaison
