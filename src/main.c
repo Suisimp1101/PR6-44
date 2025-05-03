@@ -24,7 +24,7 @@ int main()
 {
     socket_udp_send = socket(PF_INET6, SOCK_DGRAM, 0);
 
-    int can_join_auction = join_auction(socket_udp_send);
+    int can_join_auction = join_auction(socket_udp_send, &id);
     printf("retour de join auction : %i\n", can_join_auction); // DEBUG
     if(!can_join_auction)
     {
@@ -41,7 +41,7 @@ int main()
         memset(code3_buf, 0, size);
 
         recvfrom(socket_liaison, code3_buf, size, 0, (struct sockaddr *)&new_peer, &new_peer_length);
-        struct message code3 = bufToMessage(code3_buf);
+        struct message code3 = buf_to_message(code3_buf);
 
         free(code3_buf);
 
@@ -83,7 +83,7 @@ int main()
 
         struct message code4 = get_message(4, id, 0, 0, NULL, NULL, &self_ip.sin6_addr, self_ip.sin6_port, NULL, 0, 0, 0);
         char *code4_buf = malloc(sizeof_buffer(4));
-        size = messageToBuf(code4, code4_buf);
+        size = message_to_buf(code4, code4_buf);
         int sent = send(client_tcp, code4_buf, size, 0); // envoie du message de code4
         free(code4_buf);
         if(sent < 0) perror("main:send tcp");
@@ -100,14 +100,13 @@ int main()
         if(received < 0)
             perror("main:recv");
 
-        struct message code5 = bufToMessage(code5_buf);
+        struct message code5 = buf_to_message(code5_buf);
         free(code5_buf);
-        print_message(code5);
         if(code5.ID == nb_peer)
         {
             struct message code50 = get_message(50, 0, 0, 0, NULL, NULL, NULL, 0, NULL, 0, 0, 0);
             char *code50_buf = malloc(sizeof_buffer(50));
-            size = messageToBuf(code50, code50_buf);
+            size = message_to_buf(code50, code50_buf);
             send(sock_client, code50_buf, size, 0);
             free(code50_buf);
         }
@@ -115,7 +114,7 @@ int main()
         {
             struct message code51 = get_message(51, nb_peer, 0, 0, NULL, NULL, NULL, 0, NULL, 0, 0, 0);
             char *code51_buf = malloc(sizeof_buffer(51));
-            size = messageToBuf(code51, code51_buf);
+            size = message_to_buf(code51, code51_buf);
             send(sock_client, code51_buf, size, 0);
             free(code51_buf);
             code5.ID = nb_peer;
@@ -125,8 +124,18 @@ int main()
         size = send_to_list(code6, peer_list);
         if(size > 0)
         {
-            printf("ERREUR : %i / %i pairs ont reçu le message\n", nb_peer-1-size, nb_peer-1);
+            printf("ERREUR : %i / %i messages envoyés\n", nb_peer-1-size, nb_peer-1);
         }
+        /* ------------------------------------------------DEBUG------------------------------------------------*/
+        struct message code7 = get_message(7, id, 0, 0, NULL, NULL, &(self_ip.sin6_addr), self_ip.sin6_port,  NULL, 0, 0, nb_peer);
+        size_t size_info = sizeof_peerinfo_list(peer_list);
+        char *code7_buf = malloc(sizeof_buffer(7) + size_info);
+        size = message_to_buf(code7, code7_buf);
+        size += peerinfo_list_to_buf(peer_list, code7_buf+size);
+        send(sock_client, code7_buf, size, 0);
+        print_peerinfo_list(peer_list);
+
+        /* ------------------------------------------------DEBUG------------------------------------------------*/
         // TODO : mettre en place les threads
 
         // TODO : free() et close() les bons pointeurs

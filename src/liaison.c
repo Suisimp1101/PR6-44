@@ -17,14 +17,14 @@
  * 
  * @returns 1 si on reçoit une réponse d'un pair du système d'enchères, et 0 sinon
  */
-int join_auction(int sock_udp)
+int join_auction(int sock_udp, int *id)
 {
     int server_tcp = init_tcp_server(PORT_PERSO);
     struct sockaddr_in6 adrsend = get_group_address(ADRESSE_LIAISON, PORT_LIAISON);
 
     struct message code3 = get_message(3, 0, 0, 0, NULL, NULL, NULL, 0, NULL, 0, 0, 0); // contient que 3 (les autres paramètres seront ignorés)
     char *code3_buf = malloc(sizeof_buffer(3));
-    int size = messageToBuf(code3, code3_buf);
+    int size = message_to_buf(code3, code3_buf);
 
     struct timeval timeout;
     fd_set readfds;
@@ -58,7 +58,7 @@ int join_auction(int sock_udp)
             int received = recv(sock_client, code4_buf, size, 0); // on récupère les infos du pair faisant partie du système d'enchères
             if(received != size)
                 perror("join_auction:recv");
-            struct message code4 = bufToMessage(code4_buf); // on convertit les données en un struct message
+            struct message code4 = buf_to_message(code4_buf); // on convertit les données en un struct message
 
             struct sockaddr_in6 code4_ip = get_sockaddr(code4.IP, code4.PORT);
 
@@ -83,7 +83,7 @@ int join_auction(int sock_udp)
             struct message code5 = get_message(5, code4.ID+1, 0, 0, NULL, NULL, &(tcp_serv_sockaddr.sin6_addr), tcp_serv_sockaddr.sin6_port, NULL, 0, 0, 0);
             // TODO : Jalon 3 - sécuriser les communications (CLE)
             char *code5_buf = malloc(sizeof_buffer(5));
-            size = messageToBuf(code5, code5_buf);
+            size = message_to_buf(code5, code5_buf);
 
             send(client_tcp, code5_buf, size, 0);
             free(code5_buf);
@@ -92,15 +92,24 @@ int join_auction(int sock_udp)
             // size vaut le max entre la taille d'un message de code 50 et 51 puisque qu'on peut recevoir l'un ou l'autre
             char *code50_51_buf = malloc(size);
             recv(client_tcp, code50_51_buf, size, 0);
-            struct message code50_51 = bufToMessage(code50_51_buf);
+            struct message code50_51 = buf_to_message(code50_51_buf);
             if(code50_51.CODE == 50)
-            {
-                printf("ID CORRECT\n");
+            { // CODE = 50
+                *id = code5.ID;
             }
             else
             { // CODE = 51
-                printf("ID INCORRECT\n");
+                *id = code50_51.ID;
             }
+
+            size = sizeof_buffer(7) + sizeof(struct peer_info) * 4;
+            char *code7_buf = malloc(size);
+            recv(client_tcp, code7_buf, size, 0);
+            struct message code7 = buf_to_message(code7_buf);
+            struct peer_info_list *list = buf_to_peerinfo_list(code7_buf+sizeof_buffer(7), code7.NB-1);
+            print_message(code7);
+            print_peerinfo_list(list);
+            free(code7_buf);
 
             close(server_tcp);
             close(client_tcp);

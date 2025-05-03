@@ -116,7 +116,7 @@ struct sockaddr_in6 get_group_address(char *ADRESSE, int PORT)
  * 
  * @returns la taille du buffer
  */
-int messageToBuf(struct message msg, char *buffer)
+int message_to_buf(struct message msg, char *buffer)
 {
     int index = 0;
 
@@ -165,16 +165,8 @@ int messageToBuf(struct message msg, char *buffer)
 
     if(msg.CODE == 5 || msg.CODE == 6)
     {
-        if (msg.CLE == NULL)
-        {
-            msg.CLE = malloc(sizeof(char) * 60);
-            memset(msg.CLE, 0, sizeof(char) * 60);
-        }
-        memcpy(buffer+index, msg.CLE, strlen(msg.CLE)); // copie de la clé
-        index += strlen(msg.CLE);
-
-        buffer[index] = 0;
-        index += 1;
+        memcpy(buffer+index, msg.CLE, sizeof(msg.CLE)); // copie de la clé
+        index += sizeof(msg.CLE);
     }
 
     if(msg.CODE > 7 && msg.CODE < 17 && msg.CODE != 13)
@@ -206,7 +198,7 @@ int messageToBuf(struct message msg, char *buffer)
  * 
  * @returns le struct message
  */
-struct message bufToMessage(char *buffer)
+struct message buf_to_message(char *buffer)
 {
     struct message msg;
     memset(&msg, 0, sizeof(msg));
@@ -253,9 +245,8 @@ struct message bufToMessage(char *buffer)
 
     if(msg.CODE == 5 || msg.CODE == 6)
     {
-        memcpy(msg.CLE, buffer+index, strlen(buffer + index));
-        index += strlen(buffer + index);
-        index += 1;
+        memcpy(msg.CLE, buffer+index, sizeof(msg.CLE));
+        index += sizeof(msg.CLE);
     }
 
     if(msg.CODE > 7 && msg.CODE < 17 && msg.CODE != 13)
@@ -302,12 +293,7 @@ size_t sizeof_buffer(u_int8_t code)
         size += sizeof(msg.IP) + sizeof(msg.PORT);
 
     if(code == 5 || code == 6)
-    {
-        msg.CLE = malloc(sizeof(char) * 60);
-        memset(msg.CLE, 0, sizeof(char) * 60);
         size += sizeof(msg.CLE);
-        free(msg.CLE);
-    }
 
     if(code > 7 && code < 17 && code != 13)
     {
@@ -355,7 +341,10 @@ struct message get_message(u_int8_t code, u_int16_t id, u_int8_t lmess, u_int8_t
     }
 
     if(code == 5 || code == 6)
-        if(cle != NULL) msg.CLE = cle;
+    {
+        if(cle != NULL) memcpy(&(msg.CLE), cle, 113);
+        else memset(&(msg.CLE), 0, 113);
+    }
 
     if(code > 7 && code < 17 && code != 13)
     {
@@ -395,12 +384,7 @@ void print_message(struct message msg)
     }
 
     if(msg.CODE == 5 || msg.CODE == 6)
-    {
-        if(msg.CLE == NULL) 
-            printf("PAS DE CLE\n");
-        else
-            printf("CLE : %s\n", msg.CLE);
-    }
+        printf("CLE : %s\n", msg.CLE);
 
     if(msg.CODE > 7 && msg.CODE < 17 && msg.CODE != 13)
     {
@@ -416,6 +400,34 @@ void print_message(struct message msg)
 }
 
 /**
+ * Affiche le contenu d'un struct peer_info
+ */
+void print_peerinfo(struct peer_info info)
+{
+    printf("-------------------------------\n");
+
+    printf("ID : %i\n", info.ID);
+
+    struct sockaddr_in6 ip_to_print = get_sockaddr(info.IP, info.PORT);
+    char *ip_address_buffer = malloc(sizeof(char) * INET6_ADDRSTRLEN);
+    inet_ntop(AF_INET6, &ip_to_print, ip_address_buffer, INET6_ADDRSTRLEN);
+    printf("IP : %s\n", ip_address_buffer);
+    printf("PORT : %i\n", ntohs(info.PORT));
+    free(ip_address_buffer);
+    printf("CLE : %s\n", info.CLE);
+
+    printf("-------------------------------\n");
+}
+
+/**
+ * @returns la taille d'un peer_info
+ */
+size_t sizeof_peerinfo(struct peer_info info)
+{
+    return sizeof(info.ID) + sizeof(info.IP) + sizeof(info.PORT) + sizeof(info.CLE);
+}
+
+/**
  * @returns le struct peer_info d'un message
  */
 struct peer_info get_peer_info(struct message msg)
@@ -426,7 +438,7 @@ struct peer_info get_peer_info(struct message msg)
     info.ID = msg.ID;
     info.IP = msg.IP;
     info.PORT = msg.PORT;
-    info.CLE = msg.CLE;
+    memcpy(&(info.CLE), &(msg.CLE), sizeof(msg.CLE));
 
     return info;
 }
@@ -452,16 +464,15 @@ struct peer_info_list *add_peer_info(struct peer_info_list *list, struct peer_in
  */
 int send_to_list(struct message msg, struct peer_info_list *list)
 {
-    struct peer_info_list *visiting_list = list; // pointeur parcourant la liste
     int sockfd; // contient le socket utilisé pour envoyer les messages
     struct sockaddr_in6 current_peer; // adresse à laquelle on doit envoyer un message
     char *buf_of_msg = malloc(sizeof_buffer(msg.CODE)); // message à envoyer
-    int size = messageToBuf(msg, buf_of_msg);
+    int size = message_to_buf(msg, buf_of_msg);
     int errors = 0; // le nombre d'erreur (messages non envoyés)
-    while(visiting_list != NULL)
+    while(list != NULL)
     {
         sockfd = socket(AF_INET6, SOCK_STREAM, 0);
-        current_peer = get_sockaddr(visiting_list->peer.IP, visiting_list->peer.PORT);
+        current_peer = get_sockaddr(list->peer.IP, list->peer.PORT);
 
         if(connect(sockfd, (struct sockaddr *)&current_peer, sizeof(current_peer)) < 0)
         {
@@ -481,4 +492,124 @@ int send_to_list(struct message msg, struct peer_info_list *list)
     }
 
     return errors;
+}
+
+/**
+ * Prend un struct peer_info et copie les données dans le buffer
+ * 
+ * @returns la taille du buffer
+ */
+int peerinfo_to_buf(struct peer_info info, char *buffer)
+{
+    int index = 0;
+    info.ID = htons(info.ID);
+    memcpy(buffer, &(info.ID), sizeof(info.ID));
+    index += sizeof(info.ID);
+
+    memcpy(buffer+index, &(info.IP), sizeof(info.IP));
+    index += sizeof(info.IP);
+
+    memcpy(buffer+index, &(info.PORT), sizeof(info.PORT));
+    index += sizeof(info.PORT);
+
+    memcpy(buffer+index, info.CLE, sizeof(info.CLE));
+    index += sizeof(info.CLE);
+
+    return index;
+}
+
+/**
+ * prend un buffer et retranscrit les données dans un struct peer_info
+ * 
+ * @returns le struct peer_info
+ */
+struct peer_info buf_to_peerinfo(char *buffer)
+{
+    struct peer_info info;
+    memset(&info, 0, sizeof(info));
+
+    int index = 0;
+    memcpy(&(info.ID), buffer + index, sizeof(info.ID));
+    info.ID = ntohs(info.ID);
+    index += sizeof(info.ID);
+
+    memcpy(&(info.IP), buffer+index, sizeof(info.IP));
+    index += sizeof(info.IP);
+
+    memcpy(&(info.PORT), buffer+index, sizeof(info.PORT));
+    index += sizeof(info.PORT);
+
+    memcpy(info.CLE, buffer+index, sizeof(info.CLE));
+    index += sizeof(buffer + index);
+
+    return info;
+}
+
+/**
+ * Prend un struct peer_info_list et copie les données dans le buffer
+ * 
+ * @returns la taille du buffer
+ */
+int peerinfo_list_to_buf(struct peer_info_list *list, char *buffer)
+{
+    int size;
+    int current_info_size;
+    int index = 0;
+    char *peerinfo;
+    while(list != NULL)
+    {
+        current_info_size = sizeof_peerinfo(list->peer);
+        peerinfo = malloc(current_info_size);
+        memset(peerinfo, 0, current_info_size);
+        size = peerinfo_to_buf(list->peer, peerinfo);
+        memcpy(buffer+index, peerinfo, size);
+        index += size;
+        list = list->next;
+        free(peerinfo);
+    }
+    return index;
+}
+
+/**
+ * prend un buffer et retranscrit les données dans un struct peer_info_list
+ * nb est l'entier donné dans le message (voir code 7)
+ * 
+ * @returns le struct peer_info_list
+ */
+struct peer_info_list *buf_to_peerinfo_list(char *buffer, int nb)
+{
+    struct peer_info_list *list = NULL;
+    int index = 0;
+    for(int i = 0; i < nb; i++)
+    {
+        list = add_peer_info(list, buf_to_peerinfo(buffer+index));
+        index += sizeof_peerinfo(list->peer);
+    }
+    return list;
+}
+
+/**
+ * @returns la somme de la taille de chaque peer_info dans une liste
+ */
+size_t sizeof_peerinfo_list(struct peer_info_list *list)
+{
+    size_t size = 0;
+    while(list != NULL)
+    {
+        size += sizeof_peerinfo(list->peer);
+        list = list->next;
+    }
+    return size;
+}
+
+/**
+ * affiche le contenu d'un struct peer_info_list
+ */
+void print_peerinfo_list(struct peer_info_list *list)
+{
+    while(list != NULL)
+    {
+        print_peerinfo(list->peer);
+        list = list->next;
+    }
 }
