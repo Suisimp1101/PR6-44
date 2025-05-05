@@ -1,11 +1,10 @@
 #include <arpa/inet.h>
-#include <net/if.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/select.h>
-#include <sys/types.h>
 #include <sys/socket.h>
+#include <sys/types.h>
 #include <unistd.h>
 
 #include "liaison.h"
@@ -19,107 +18,129 @@
  * fonction qui multidiffuse sur l’adresse liaison
  * une demande pour rejoindre le système d’enchères
  * 
+ * met à jour id, nb_peer, peer_list, adresse_encheres, port_encheres se trouvant dans le fichier main
+ * 
  * @returns 1 si on reçoit une réponse d'un pair du système d'enchères, et 0 sinon
  */
-int join_auction(int sock_udp, int *id)
+int join_auction(struct sockaddr_in6 self_ip, int *id, int *nb_peer, struct peer_info_list **peer_list, struct in6_addr *adr_encheres, u_int16_t *port_encheres)
 {
-    int server_tcp = init_tcp_server(PORT_PERSO);
+    int sock_udp = socket(PF_INET6, SOCK_DGRAM, 0);
     struct sockaddr_in6 adrsend = get_group_address(ADRESSE_LIAISON, PORT_LIAISON);
-
     struct message code3 = get_message(3, 0, 0, 0, NULL, NULL, NULL, 0, NULL, 0, 0, 0); // contient que 3 (les autres paramètres seront ignorés)
-    char *code3_buf = malloc(sizeof_buffer(3));
-    int size = message_to_buf(code3, code3_buf);
-
-    struct timeval timeout;
-    fd_set readfds;
-
     for (int i = 0; i < 3; i++)
     {
-        memset(&readfds, 0, sizeof(readfds));
-        FD_ZERO(&readfds);
-        FD_SET(server_tcp, &readfds);
-
-        memset(&timeout, 0, sizeof(timeout));
-        timeout.tv_sec = T2; // temps d'attente avant de renvoyer une demande
-        timeout.tv_usec = 0;
-
-        sendto(sock_udp, code3_buf, size, 0, (struct sockaddr *)&adrsend, sizeof(adrsend));
-        int ret = select(server_tcp + 1, &readfds, NULL, NULL, &timeout);
+        send_message(sock_udp, code3, &adrsend);
+        int ret = read_select(sock_udp, T2);
         if (ret == -1)
-        {
-            free(code3_buf);
-            perror("join_auction:select"); // sinon on peut peut-être juste relancer une demande
-            close(server_tcp);
-            return -1;
-        }
+            perror("join_auction:select"); // en cas d'erreur on renvoie une demande
         else if (ret > 0)
         {
-            free(code3_buf);
-            int sock_client = accept(server_tcp, NULL, NULL); // serveur tcp accepte une connexion d'un pair faisant partie du système d'enchères
-
-            size = sizeof_buffer(4);
-            char *code4_buf = malloc(size);
-            int received = recv(sock_client, code4_buf, size, 0); // on récupère les infos du pair faisant partie du système d'enchères
-            if(received != size)
-                perror("join_auction:recv");
-            struct message code4 = buf_to_message(code4_buf); // on convertit les données en un struct message
-
+            struct message code4 = recv_message(sock_udp, 4, NULL, NULL); // on convertit les données en un struct message
             struct sockaddr_in6 code4_ip = get_sockaddr(code4.IP, code4.PORT);
-
-            /*
-            // DEBUG : affiche l'adresse de connexion reçue dans le message de code 4
-            char *adresse_ip_string = malloc(sizeof(char) * INET6_ADDRSTRLEN); // affichage de l'adresse reçue du message de code 4
-            inet_ntop(AF_INET6, &code4_ip, adresse_ip_string, INET6_ADDRSTRLEN);
-            printf("code reçu : %i, adresse : %s, ntohs(port) : %i\n", code4.CODE, adresse_ip_string, ntohs(code4.PORT));
-            free(adresse_ip_string);
-            */
-
             int client_tcp = socket(PF_INET6, SOCK_STREAM, 0); // initialisation du socket client (étape 4 du b)
             if(connect(client_tcp, (struct sockaddr *)&code4_ip, sizeof(code4_ip)) < 0)
                 perror("join_auction:connect");
 
-            struct sockaddr_in6 tcp_serv_sockaddr;
-            memset(&tcp_serv_sockaddr, 0, sizeof(tcp_serv_sockaddr));
-            socklen_t tcp_serv_sockaddr_length = sizeof(tcp_serv_sockaddr);
-            if(getsockname(server_tcp, (struct sockaddr *)&tcp_serv_sockaddr, &tcp_serv_sockaddr_length) < 0)
-                perror("join_auction:getsockname");
-
-            struct message code5 = get_message(5, code4.ID+1, 0, 0, NULL, NULL, &(tcp_serv_sockaddr.sin6_addr), tcp_serv_sockaddr.sin6_port, NULL, 0, 0, 0);
+            struct message code5 = get_message(5, code4.ID+1, 0, 0, NULL, NULL, &(self_ip.sin6_addr), self_ip.sin6_port, NULL, 0, 0, 0);
             // TODO : Jalon 3 - sécuriser les communications (CLE)
-            char *code5_buf = malloc(sizeof_buffer(5));
-            size = message_to_buf(code5, code5_buf);
+            send_message(client_tcp, code5, NULL);
 
-            send(client_tcp, code5_buf, size, 0);
-            free(code5_buf);
-
-            size = (sizeof_buffer(51) > sizeof_buffer(50)) ? sizeof_buffer(51):sizeof_buffer(50); 
-            // size vaut le max entre la taille d'un message de code 50 et 51 puisque qu'on peut recevoir l'un ou l'autre
-            char *code50_51_buf = malloc(size);
-            recv(client_tcp, code50_51_buf, size, 0);
-            struct message code50_51 = buf_to_message(code50_51_buf);
+            struct message code50_51 = recv_code50_51(client_tcp);
             if(code50_51.CODE == 50)
-            { // CODE = 50
                 *id = code5.ID;
-            }
             else
-            { // CODE = 51
                 *id = code50_51.ID;
-            }
 
-            size = sizeof_buffer(7) + sizeof(struct peer_info) * 4;
-            char *code7_buf = malloc(size);
-            recv(client_tcp, code7_buf, size, 0);
-            struct message code7 = buf_to_message(code7_buf);
-            struct peer_info_list *list = buf_to_peerinfo_list(code7_buf+sizeof_buffer(7), code7.NB-1);
-            print_message(code7);
-            print_peerinfo_list(list);
-            free(code7_buf);
+            struct message code7 = recv_message(client_tcp, 7, NULL, NULL);
+            *peer_list = recv_peerinfo_list(client_tcp, code7.NB);
+            *nb_peer = code7.NB+1;
 
-            close(server_tcp);
+            *adr_encheres = code7.IP;
+            *port_encheres = code7.PORT;
+
+            shutdown(client_tcp, SHUT_RDWR);
             close(client_tcp);
             return 1;
         }
     }
-    close(server_tcp);
+    struct sockaddr_in6 encheres = get_sockaddr_from_string(ADRESSE_ENCHERES, PORT_ENCHERES);
+    *adr_encheres = encheres.sin6_addr;
+    *port_encheres = encheres.sin6_port;
     return 0;
+}
+
+/**
+ * @returns le message de code 50 ou 51 en fonction du code5 reçu (ce message est envoyé depuis le pair faisant parti du système)
+ */
+struct message send_code50_51(struct message *code5, struct peer_info_list *peer_list, int id)
+{
+    int code50_51 = 50;
+    int code50_51_id = 0;
+    if(!available_id(peer_list, code5->ID) || id == code5->ID)
+    {
+        code50_51 = 51;
+        code50_51_id = get_available_id(peer_list, id);
+        code5->ID = code50_51_id;
+    }
+    return get_message(code50_51, code50_51_id, 0, 0, NULL, NULL, NULL, 0, NULL, 0, 0, 0);
+}
+
+/**
+ * On récupère d'abord le champs CODE du message reçu, s'il s'agit 50 alors on renvoit directement le message, sinon on recv l'id aussi
+ * 
+ * @returns le message de code 50 ou 51 en fonction de ce que le serveur tcp nous envoie
+ */
+struct message recv_code50_51(int sock_client)
+{
+    size_t size50 = sizeof_buffer(50);
+    char *code50_51_buf = malloc(size50);
+    memset(code50_51_buf, 0, size50);
+
+    recv(sock_client, code50_51_buf, size50, 0);
+    struct message code50 = buf_to_message(code50_51_buf);
+    if(code50.CODE == 50)
+        return code50;
+    recv(sock_client, code50_51_buf+size50, sizeof(code50.ID), 0);
+    struct message code51 = buf_to_message(code50_51_buf);
+    free(code50_51_buf);
+    return code51;
+}
+
+/**
+ * Envoie le code 7 dans le socket donné (le code 7 n'est envoyé qu'en TCP/TLS)
+ * 
+ * @returns le nombre d'octets reçus
+ */
+int send_code7(int socket, u_int16_t id, struct in6_addr encheres_ip, u_int16_t encheres_port, u_int32_t nb, struct in6_addr q_ip, u_int16_t q_port, char *cle, struct peer_info_list *list)
+{
+    struct message msg = get_message(7, id, 0, 0, NULL, NULL, &encheres_ip, encheres_port, NULL, 0, 0, nb); // on initialise le message de code 7 (avec les ip et port de encheres)
+    struct peer_info q = get_peer_info(id, q_ip, q_port, cle); // on récupère les infos de Q (à concaténer)
+    size_t length = sizeof_buffer(7) + sizeof_peerinfo() + sizeof_peerinfo_list(list);
+    char *buffer = malloc(length); // on alloue l'espace nécessaire (code7 + Q + list)
+    memset(buffer, 0, length);
+    int size = message_to_buf(msg, buffer); // on copie le message dans le buffer
+    size += peerinfo_to_buf(q, buffer+size); // on copie Q dans le buffer
+    size += peerinfo_list_to_buf(list, buffer+size); // on copie la liste dans le buffer
+    int sent = send(socket, buffer, size, 0); // on envoie le tout
+    free(buffer);
+    return sent;
+}
+
+/**
+ * Reçoit le message de code 7
+ * 
+ * @returns la liste d'info de pairs
+ */
+struct peer_info_list *recv_peerinfo_list(int socket, u_int32_t nb)
+{
+    struct peer_info_list *list = NULL;
+    int size = sizeof_peerinfo() * nb;
+    char *buffer_of_list = malloc(size); // on alloue un buffer qui récupèrera les infos concaténées après le message
+    if(recv(socket, buffer_of_list, size, 0) < size)
+    {
+        perror("get_peer_info_from_msg_list_from_code7:recv");
+        return NULL;
+    }
+    list = concat_peer_info_list(list, buf_to_peerinfo_list(buffer_of_list, nb)); // on ajoute récupère tous les éléments de la liste (infos concaténées)
+    return list;
 }

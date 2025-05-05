@@ -1,4 +1,5 @@
 #include <arpa/inet.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
@@ -245,5 +246,37 @@ struct message buf_to_message(char *buffer)
         index += sizeof(msg.NB);
     }
 
+    return msg;
+}
+
+/**
+ * Envoie un struct message dans le socket à l'adresse address si non NULL
+ * 
+ * @returns le nombre d'octets reçus et -1 s'il y a eu une erreur
+ */
+int send_message(int socket, struct message msg, struct sockaddr_in6 *address)
+{
+    int size = sizeof_buffer(msg.CODE);
+    char *buffer = malloc(size);
+    memset(buffer, 0, size);
+    size = message_to_buf(msg, buffer);
+    size_t length = (address == NULL) ? 0 : sizeof(*address);
+    int ret = sendto(socket, buffer, size, 0, (struct sockaddr *)address, length);
+    free(buffer);
+    return ret;
+}
+
+/**
+ * @returns le message reçu de taille recv_size (déterminé à l'aide du code donné) dans le socket (et remplit address et address_size si récupérable)
+ */
+struct message recv_message(int socket, int code, struct sockaddr_in6 *address, socklen_t *address_size)
+{
+    int recv_size = sizeof_buffer(code);
+    char *buffer = malloc(recv_size);
+    memset(buffer, 0, recv_size);
+    if(recvfrom(socket, buffer, recv_size, 0, (struct sockaddr *)address, address_size) < 0)
+        perror("recv_message:recvfrom");
+    struct message msg = buf_to_message(buffer);
+    free(buffer);
     return msg;
 }

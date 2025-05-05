@@ -68,6 +68,8 @@ void print_peerinfo(struct peer_info info)
  */
 void print_peerinfo_list(struct peer_info_list *list)
 {
+    if(list == NULL)
+        printf("LISTE VIDE\n");
     while(list != NULL)
     {
         print_peerinfo(list->peer);
