@@ -24,5 +24,7 @@ struct message get_message(u_int8_t code, u_int16_t id, u_int8_t lmess, u_int8_t
 size_t sizeof_buffer(u_int8_t code);
 int message_to_buf(struct message, char *buffer);
 struct message buf_to_message(char *buffer);
+int send_message(int socket, struct message msg, struct sockaddr_in6 *address);
+struct message recv_message(int socket, int code, struct sockaddr_in6 *address, socklen_t *address_size);
 
 #endif

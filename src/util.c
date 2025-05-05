@@ -1,18 +1,17 @@
-#include <sys/types.h>
-#include <sys/socket.h>
 #include <arpa/inet.h>
 #include <net/if.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <unistd.h>
 #include <string.h>
-#include <sys/wait.h>
 #include <sys/select.h>
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <unistd.h>
 
 #include "util.h"
 
 /**
- * @returns le sockaddr_in6 d'une adresse et d'un port
+ * @returns le sockaddr_in6 d'une adresse (en struct in6_addr) et d'un port (déjà en format network)
  */
 struct sockaddr_in6 get_sockaddr(struct in6_addr ADRESSE, int PORT)
 {
@@ -27,27 +26,40 @@ struct sockaddr_in6 get_sockaddr(struct in6_addr ADRESSE, int PORT)
 }
 
 /**
+ * @returns le sockaddr_in6 d'une adresse (en string) et d'un port (en format host)
+ */
+struct sockaddr_in6 get_sockaddr_from_string(char *ADRESSE, int PORT)
+{
+    struct sockaddr_in6 address;
+    memset(&address, 0, sizeof(address));
+
+    address.sin6_family = AF_INET6;
+    address.sin6_port = htons(PORT);
+
+    if (!inet_pton(AF_INET6, ADRESSE, &(address.sin6_addr)))
+        perror("get_sockaddr_from_string:inet_pton");
+
+    return address;
+}
+
+/**
  * initialise un serveur tcp
  * @returns le socket du serveur tcp créé
  */
 int init_tcp_server(int PORT)
 {
     int sock_serv_tcp = socket(PF_INET6, SOCK_STREAM, 0);
-
     struct sockaddr_in6 adr = get_sockaddr(in6addr_any, htons(PORT));
-
     if(bind(sock_serv_tcp, (struct sockaddr *)&adr, sizeof(adr)) < 0)
     {
         perror("init_tcp_server:bind");
         goto error_exit;
     }
-
     if(listen(sock_serv_tcp, 0) < 0)
     {
         perror("init_tcp_server:listen");
         goto error_exit;
     }
-
     return sock_serv_tcp;
 
     error_exit :
@@ -109,4 +121,36 @@ struct sockaddr_in6 get_group_address(char *ADRESSE, int PORT)
     group_address.sin6_scope_id = ifindex;
 
     return group_address;
+}
+
+/**
+ * @returns le sockaddr_in6 récupéré à l'aide de getsockname et du socket donné en paramètre
+ */
+struct sockaddr_in6 init_self_ip(int sock)
+{
+    struct sockaddr_in6 self_ip;
+    socklen_t self_ip_length = sizeof(self_ip);
+    memset(&self_ip, 0, self_ip_length);
+    if (getsockname(sock, (struct sockaddr *)&self_ip, &self_ip_length) < 0) // on récupère l'adresse
+        perror("init_self_ip:getsockname");
+    return self_ip;
+}
+
+/**
+ * @returns le résultat de select sur un socket en lecture donné en paramètre, avec un timeout donné en seconde en paramètre
+ */
+int read_select(int read_sock, int seconds)
+{
+    struct timeval timeout;
+    fd_set readfds;
+
+    memset(&readfds, 0, sizeof(readfds));
+    FD_ZERO(&readfds);
+    FD_SET(read_sock, &readfds);
+
+    memset(&timeout, 0, sizeof(timeout));
+    timeout.tv_sec = seconds;
+    timeout.tv_usec = 0;
+
+    return select(read_sock+1, &readfds, NULL, NULL, &timeout);
 }

@@ -1,0 +1,28 @@
+#include <arpa/inet.h>
+#include <pthread.h>
+#include <sys/socket.h>
+
+#include "main.h"
+#include "thread.h"
+
+/**
+ * Initialise le thread server_tcp_thread
+ * @returns le thread
+ */
+pthread_t init_server_tcp_thread(int *server_tcp)
+{
+    pthread_t thread;
+    pthread_create(&thread, NULL, server_tcp_thread, server_tcp);
+    return thread;
+}
+
+/**
+ * Initialise le thread listening_on_liaison_thread
+ * @returns le thread
+ */
+pthread_t init_listening_on_liaison_thread()
+{
+    pthread_t thread;
+    pthread_create(&thread, NULL, listening_on_liaison_thread, NULL);
+    return thread;
+}

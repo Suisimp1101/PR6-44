@@ -8,10 +8,29 @@
 #include "peer_info.h"
 #include "util.h"
 
+#include "debug.h"
+
+/*******************************************************peer_info*******************************************************/
+
+/**
+ * @returns le struct peer_info des arguments
+ */
+struct peer_info get_peer_info(u_int16_t id, struct in6_addr ip, u_int16_t port, char *cle)
+{
+    struct peer_info info;
+    memset(&info, 0, sizeof(info));
+    info.ID = id;
+    info.IP = ip;
+    info.PORT = port;
+    if(cle != NULL) memcpy(&(info.CLE), cle, sizeof(info.CLE));
+    else memset(&(info.CLE), 0, sizeof(info.CLE));
+    return info;
+}
+
 /**
  * @returns le struct peer_info d'un message
  */
-struct peer_info get_peer_info(struct message msg)
+struct peer_info get_peer_info_from_msg(struct message msg)
 {
     struct peer_info info;
     memset(&info, 0, sizeof(info));
@@ -25,8 +44,9 @@ struct peer_info get_peer_info(struct message msg)
 /**
  * @returns la taille d'un peer_info
  */
-size_t sizeof_peerinfo(struct peer_info info)
+size_t sizeof_peerinfo()
 {
+    struct peer_info info;
     return sizeof(info.ID) + sizeof(info.IP) + sizeof(info.PORT) + sizeof(info.CLE);
 }
 
@@ -91,7 +111,7 @@ size_t sizeof_peerinfo_list(struct peer_info_list *list)
     size_t size = 0;
     while(list != NULL)
     {
-        size += sizeof_peerinfo(list->peer);
+        size += sizeof_peerinfo();
         list = list->next;
     }
     return size;
@@ -110,6 +130,25 @@ struct peer_info_list *add_peer_info(struct peer_info_list *list, struct peer_in
     new_list->next = list;
     return new_list;
 }
+/**
+ * Concatène list2 à la fin de list1
+ */
+struct peer_info_list *concat_peer_info_list(struct peer_info_list *list1, struct peer_info_list *list2)
+{
+    if(list1 == NULL)
+        return list2;
+    else if(list2 == NULL)
+        return list1;
+
+    struct peer_info_list *visiting_list = list1;
+
+    while(visiting_list->next != NULL)
+        visiting_list = visiting_list->next;
+
+    visiting_list->next = list2;
+    return list1;
+}
+
 
 /**
  * Prend un struct peer_info_list et copie les données dans le buffer
@@ -119,14 +158,13 @@ struct peer_info_list *add_peer_info(struct peer_info_list *list, struct peer_in
 int peerinfo_list_to_buf(struct peer_info_list *list, char *buffer)
 {
     int size;
-    int current_info_size;
+    int info_size = sizeof_peerinfo();
     int index = 0;
     char *peerinfo;
     while(list != NULL)
     {
-        current_info_size = sizeof_peerinfo(list->peer);
-        peerinfo = malloc(current_info_size);
-        memset(peerinfo, 0, current_info_size);
+        peerinfo = malloc(info_size);
+        memset(peerinfo, 0, info_size);
         size = peerinfo_to_buf(list->peer, peerinfo);
         memcpy(buffer+index, peerinfo, size);
         index += size;
@@ -149,7 +187,7 @@ struct peer_info_list *buf_to_peerinfo_list(char *buffer, int nb)
     for(int i = 0; i < nb; i++)
     {
         list = add_peer_info(list, buf_to_peerinfo(buffer+index));
-        index += sizeof_peerinfo(list->peer);
+        index += sizeof_peerinfo();
     }
     return list;
 }
@@ -183,6 +221,44 @@ int send_to_list(struct message msg, struct peer_info_list *list)
             continue;
         }
         close(sockfd);
+        list = list->next;
     }
     return errors;
+}
+
+/**
+ * @returns 1 si l'id est disponible et 0 sinon
+ */
+int available_id(struct peer_info_list *list, u_int16_t id)
+{
+    while(list != NULL)
+    {
+        if(list->peer.ID == id)
+            return 0;
+        list = list->next;
+    }
+    return 1;
+}
+
+/**
+ * @returns un id disponible (en partant du principe qu'il n'y aura pas (2^16)-1 pairs dans le système)
+ */
+u_int16_t get_available_id(struct peer_info_list *list, u_int16_t id)
+{
+    u_int16_t current_id = 0;
+    while(!available_id(list, current_id) || current_id == id)
+        current_id++;
+    return current_id;
+}
+
+/**
+ * libère tout l'espace alloué par une liste
+ */
+void free_list(struct peer_info_list *list)
+{
+    if(list == NULL)
+        return;
+    if(list->next != NULL)
+        free_list(list->next);
+    free(list);
 }
