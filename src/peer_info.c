@@ -223,6 +223,7 @@ int send_to_list(struct message msg, struct peer_info_list *list)
         close(sockfd);
         list = list->next;
     }
+    free(buf_of_msg);
     return errors;
 }
 
@@ -249,6 +250,21 @@ u_int16_t get_available_id(struct peer_info_list *list, u_int16_t id)
     while(!available_id(list, current_id) || current_id == id)
         current_id++;
     return current_id;
+}
+
+/**
+ * @returns un peer_info selon l'id en paramètre
+ */
+struct peer_info *peerinfo_by_id(struct peer_info_list *list, u_int16_t id)
+{
+    if(list==NULL){
+        return NULL;
+    }
+    if((list->peer).ID == id){
+        return &(list->peer);
+    }else{
+        return peerinfo_by_id(list->next, id);
+    }
 }
 
 /**

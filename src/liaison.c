@@ -22,7 +22,7 @@
  * 
  * @returns 1 si on reçoit une réponse d'un pair du système d'enchères, et 0 sinon
  */
-int join_auction(struct sockaddr_in6 self_ip, int *id, int *nb_peer, struct peer_info_list **peer_list, struct in6_addr *adr_encheres, u_int16_t *port_encheres)
+int join_auction(struct sockaddr_in6 self_ip, int *id, int *nb_peer, struct peer_info_list **peer_list, struct in6_addr *adr_encheres, u_int16_t *port_encheres, char public_key[113])
 {
     int sock_udp = socket(PF_INET6, SOCK_DGRAM, 0);
     struct sockaddr_in6 adrsend = get_group_address(ADRESSE_LIAISON, PORT_LIAISON);
@@ -41,8 +41,7 @@ int join_auction(struct sockaddr_in6 self_ip, int *id, int *nb_peer, struct peer
             if(connect(client_tcp, (struct sockaddr *)&code4_ip, sizeof(code4_ip)) < 0)
                 perror("join_auction:connect");
 
-            struct message code5 = get_message(5, code4.ID+1, 0, 0, NULL, NULL, &(self_ip.sin6_addr), self_ip.sin6_port, NULL, 0, 0, 0);
-            // TODO : Jalon 3 - sécuriser les communications (CLE)
+            struct message code5 = get_message(5, code4.ID+1, 0, 0, NULL, NULL, &(self_ip.sin6_addr), self_ip.sin6_port, public_key, 0, 0, 0);
             send_message(client_tcp, code5, NULL);
 
             struct message code50_51 = recv_code50_51(client_tcp);

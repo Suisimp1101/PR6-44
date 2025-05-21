@@ -49,7 +49,7 @@ struct message get_message(u_int8_t code, u_int16_t id, u_int8_t lmess, u_int8_t
             msg.PRIX = prix;
     }
 
-    if(code == 2 || code == 7 || code == 18)
+    if(code == 2 || code == 7 || code == 18 || code == 20)
         msg.NB = nb;
 
     return msg;
@@ -84,7 +84,7 @@ size_t sizeof_buffer(u_int8_t code)
             size += sizeof(msg.PRIX);
     }
 
-    if(code == 2 || code == 7 || code == 18)
+    if(code == 2 || code == 7 || code == 18 || code == 20)
         size += sizeof(msg.NB);
 
     return size;
@@ -159,7 +159,7 @@ int message_to_buf(struct message msg, char *buffer)
         }
     }
 
-    if(msg.CODE == 2 || msg.CODE == 7 || msg.CODE == 18)
+    if(msg.CODE == 2 || msg.CODE == 7 || msg.CODE == 18 || msg.CODE == 20)
     {
         msg.NB = htons(msg.NB);
         memcpy(buffer+index, &(msg.NB), sizeof(msg.NB)); // copie de nb
@@ -239,7 +239,7 @@ struct message buf_to_message(char *buffer)
         }
     }
 
-    if(msg.CODE == 2 || msg.CODE == 7 || msg.CODE == 18)
+    if(msg.CODE == 2 || msg.CODE == 7 || msg.CODE == 18 || msg.CODE == 20)
     {
         memcpy(&(msg.NB), buffer+index, sizeof(msg.NB));
         msg.NB = ntohs(msg.NB);

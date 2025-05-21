@@ -26,3 +26,25 @@ pthread_t init_listening_on_liaison_thread()
     pthread_create(&thread, NULL, listening_on_liaison_thread, NULL);
     return thread;
 }
+
+/**
+ * Initialise le thread listening_on_consensus_thread
+ * @returns le thread
+ */
+pthread_t init_listening_on_consensus_thread()
+{
+    pthread_t thread;
+    pthread_create(&thread, NULL, listening_on_consensus_thread, NULL);
+    return thread;
+}
+
+/**
+ * Initialise le thread listening_on_validations_thread
+ * @returns le thread
+ */
+pthread_t init_listening_on_validations_thread(int *sock)
+{
+    pthread_t thread;
+    pthread_create(&thread, NULL, listening_on_validations_thread, sock);
+    return thread;
+}

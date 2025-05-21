@@ -107,6 +107,23 @@ int join_group(char *ADRESSE, int PORT)
 }
 
 /**
+ * @returns un socket abonné au groupe (d'adresse ADRESSE et au port PORT)
+ */
+int join_group_in6addr(struct in6_addr ADRESSE, int PORT)
+{
+    char *IP = malloc(INET6_ADDRSTRLEN);
+    memset(IP, 0, INET6_ADDRSTRLEN);
+    if(inet_ntop(AF_INET6, &ADRESSE, IP, INET6_ADDRSTRLEN) == NULL)
+    {
+        perror("join_group_in6addr:inet_ntop");
+        return -1;
+    }
+    int sockfd = join_group(IP, PORT);
+    free(IP);
+    return sockfd;
+}
+
+/**
  * @returns le sockaddr_in6 d'un groupe
  */
 struct sockaddr_in6 get_group_address(char *ADRESSE, int PORT)
@@ -154,3 +171,24 @@ int read_select(int read_sock, int seconds)
 
     return select(read_sock+1, &readfds, NULL, NULL, &timeout);
 }
+
+/**
+ * @returns une clé publique au format string (en fonction d'un fichier pem)
+ */
+char *get_public_key_str(char *buf)
+{
+    FILE *f = fopen("public-key.pem", "rb");
+    if (!f) {
+        perror("fopen");
+        return NULL;
+    }
+    if (fgets(buf, 113, f) == NULL) {
+        perror("get_public_key_str:fread");
+        fclose(f);
+        return NULL;
+    }
+    fclose(f);
+    return buf;
+}
+
+
