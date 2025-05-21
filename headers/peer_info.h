@@ -35,6 +35,7 @@ struct peer_info_list *buf_to_peerinfo_list(char *buffer, int nb);
 int send_to_list(struct message msg, struct peer_info_list *list);
 int available_id(struct peer_info_list *list, u_int16_t id);
 u_int16_t get_available_id(struct peer_info_list *list, u_int16_t id);
+struct peer_info *peerinfo_by_id(struct peer_info_list *list, u_int16_t id);
 void free_list(struct peer_info_list *list);
 
 #endif
