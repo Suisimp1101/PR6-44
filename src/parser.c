@@ -6,6 +6,7 @@
 
 #include "enchere.h"
 #include "parser.h"
+#include "struct_enchere.h"
 #include "util.h" 
 
 

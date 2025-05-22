@@ -20,6 +20,7 @@
 #include "message.h"
 #include "peer_info.h"
 #include "peer_sign.h"
+#include "struct_enchere.h"
 
 #include "debug.h"
 
