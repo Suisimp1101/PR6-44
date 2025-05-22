@@ -5,7 +5,7 @@
 
 void *server_tcp_thread(void *args);
 void *listening_on_liaison_thread(void *args);
-void *listening_on_consensus_thread(void *args);
+void *listening_on_auction_thread(void *args);
 void *listening_on_validations_thread(void *args);
 int main();
 

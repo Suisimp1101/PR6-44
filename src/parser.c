@@ -25,7 +25,7 @@ int parse_input(char *buffer)   //lit les entrées dans le terminal
 
 }
 
-void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struct enchere_list **list)
+void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struct enchere_list **list, struct in6_addr adresse_enchere, u_int16_t port)
 {
     u_int32_t prix;
     u_int32_t numv;
@@ -33,7 +33,7 @@ void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struc
     {
     case 1:         //Débuter une enchere   
         prix = ask_price();
-        int auction = start_auction(sock_udp_send, id, cpt, prix, list);
+        int auction = start_auction(sock_udp_send, id, cpt, prix, list, adresse_enchere, port);
         if(auction == -1){
             perror("start_auction");
         }
@@ -42,7 +42,7 @@ void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struc
     case 2:         //surrenchérir
         prix = ask_price();
         numv = ask_numv(*list);
-        int bid = outbid(sock_udp_send, id, numv, prix);
+        int bid = outbid(sock_udp_send, id, numv, prix, adresse_enchere, port);
         if(bid == -1){
             perror("outbid");
         }

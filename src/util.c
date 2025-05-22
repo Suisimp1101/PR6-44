@@ -141,6 +141,20 @@ struct sockaddr_in6 get_group_address(char *ADRESSE, int PORT)
 }
 
 /**
+ * @returns le sockaddr_in6 d'un groupe
+ */
+struct sockaddr_in6 get_group_address_in6addr(struct in6_addr ADRESSE, int PORT)
+{
+    char *IP = malloc(INET6_ADDRSTRLEN);
+    memset(IP, 0, INET6_ADDRSTRLEN);
+    if(inet_ntop(AF_INET6, &ADRESSE, IP, INET6_ADDRSTRLEN) == NULL)
+        perror("join_group_in6addr:inet_ntop");
+    struct sockaddr_in6 address = get_group_address(IP, PORT);
+    free(IP);
+    return address;
+}
+
+/**
  * @returns le sockaddr_in6 récupéré à l'aide de getsockname et du socket donné en paramètre
  */
 struct sockaddr_in6 init_self_ip(int sock)
@@ -185,6 +199,7 @@ void show_commands(){
     printf("-------------------------------\n") ;
 }
 
+/**
  * @returns une clé publique au format string (en fonction d'un fichier pem)
  */
 char *get_public_key_str(char *buf)

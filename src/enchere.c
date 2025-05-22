@@ -16,13 +16,13 @@
  * crée une enchère et l'ajoute à la liste d'enchère
  * @returns la taille envoyée dans le send (du code 8) à l'adresse enchère
  */
-int start_auction(int sock_udp_send, u_int16_t id, u_int16_t *cpt, u_int32_t prix, struct enchere_list **list)
+int start_auction(int sock_udp_send, u_int16_t id, u_int16_t *cpt, u_int32_t prix, struct enchere_list **list, struct in6_addr adresse, u_int16_t port)
 {
-    struct sockaddr_in6 adrsend = get_group_address(ADRESSE_ENCHERES, PORT_ENCHERES); // TODO : remplacer par le adresse enchere donné par le groupe (partie b)
+    struct sockaddr_in6 adrsend = get_group_address_in6addr(adresse, port); 
     *cpt += 1;
     u_int32_t numv = get_numv(id, *cpt);
 
-    struct enchere new_enchere = get_auction(id, numv, prix);
+    struct enchere new_enchere = get_auction(id, id, numv, prix);
     struct message code8 = get_code8(new_enchere);
     *list = add_enchere(*list, new_enchere);
     return send_message(sock_udp_send, code8, &adrsend);
@@ -32,12 +32,14 @@ int start_auction(int sock_udp_send, u_int16_t id, u_int16_t *cpt, u_int32_t pri
  * permet de surrenchérir (envoie un message de code9)
  * @returns la taille du buffer envoyé
  */
-int outbid(int sock_udp_send, u_int16_t id, u_int32_t numv, u_int32_t prix){
-    struct sockaddr_in6 adrsend = get_group_address(ADRESSE_ENCHERES, PORT_ENCHERES); // TODO : remplacer par le adresse enchere donné par le groupe (partie b)
+int outbid(int sock_udp_send, u_int16_t id, u_int32_t numv, u_int32_t prix, struct in6_addr adresse, u_int16_t port){
+    struct sockaddr_in6 adrsend = get_group_address_in6addr(adresse, port);
 
     struct message code9 = get_code9(id, numv, prix);
     return send_message(sock_udp_send, code9, &adrsend);
 }
+
+//TODO: code pour recv_code10  
 
 /**
  * @returns le message de code 8 en fonction d'un struct enchère
@@ -45,6 +47,11 @@ int outbid(int sock_udp_send, u_int16_t id, u_int32_t numv, u_int32_t prix){
 struct message get_code8(struct enchere enchere)
 {
     return get_message(8, enchere.ID, 0, 0, NULL, NULL, NULL , 0 , NULL, enchere.NUMV, enchere.PRIX, 0);
+}
+
+void recv_code8(struct enchere_list *list, struct enchere enchere)  //ajoute enchere dans la liste lorsqu'un code 8 est reçu
+{
+    add_enchere(list, enchere);
 }
 
 /**
@@ -55,11 +62,26 @@ struct message get_code9(u_int16_t id, u_int32_t numv, u_int32_t prix)
     return get_message(9, id, 0, 0, NULL, NULL, NULL, 0, NULL, numv, prix, 0);
 }
 
+
+//TODO: code pour recv_code9 => ce qu il doit faire => il doit verif son ID puis le prix de la surrenchere
+
+void recv_code9(u_int16_t id, struct enchere_list *list, struct enchere enchere)
+{   
+    //TODO: faire le code
+}
+
 //TODO : le déplacer pour le consensus
 struct message get_code10(u_int16_t id, u_int32_t numv, u_int32_t prix)
 {
     return get_message(10, id, 0, 0, NULL, NULL, NULL, 0, NULL, numv, prix, 0);
 }
+
+//TODO: code pour recv_code10 
+void recv_code10(struct enchere_list *list, struct enchere enchere)
+{
+    update_enchere(list, enchere);
+}
+
 
 /**
  * permet de récupérer un numv
@@ -78,11 +100,12 @@ u_int32_t get_numv(u_int16_t id, u_int16_t cpt)
 /**
  * @returns un struct enchère en fonction des paramètres
  */
-struct enchere get_auction(u_int16_t id, u_int32_t numv, u_int32_t prix)
+struct enchere get_auction(u_int16_t id, u_int16_t id_s, u_int32_t numv, u_int32_t prix)
 {
     struct enchere enchere;
     memset(&enchere, 0, sizeof(enchere));
     enchere.ID = id;
+    enchere.ID_superviseur = id_s;
     enchere.NUMV = numv;
     enchere.PRIX = prix;
     return enchere;
@@ -94,7 +117,8 @@ struct enchere get_auction(u_int16_t id, u_int32_t numv, u_int32_t prix)
 void print_enchere(struct enchere enchere){         //affiche l'enchère
     printf("-------------------------------\n");
     printf("Numéro de vente : %i\n", enchere.NUMV);
-    printf("ID du superviseur : %i\n", enchere.ID);
+    printf("ID du dernier acheteur : %i\n", enchere.ID);
+    printf("ID du superviseur : %i\n", enchere.ID_superviseur);
     printf("Prix : %i\n", enchere.PRIX);
     printf("-------------------------------\n");
 }
@@ -131,6 +155,23 @@ struct enchere_list *remove_enchere(struct enchere_list *list_enchere, u_int32_t
         list->next = list->next->next;
     }
     return list_enchere;
+}
+
+struct enchere_list *update_enchere(struct enchere_list *list_enchere, struct enchere enchere)
+{
+    struct enchere_list *list = list_enchere;       //remplace l'enchère existante par la surrenchère si le prix de cette dernière est strictement supérieure
+    if(exists(list_enchere, enchere.NUMV)){
+        while(list_enchere->next != NULL){
+            if(list_enchere->enchere.NUMV == enchere.NUMV){
+                list->enchere = enchere;
+            }else{
+                list->enchere = list_enchere->enchere;
+            }
+        }
+    }else{
+        printf("L'enchère n'existe pas!\n");    //DEBUG
+    }
+    return list;
 }
 
 /**
