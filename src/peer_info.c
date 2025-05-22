@@ -130,6 +130,7 @@ struct peer_info_list *add_peer_info(struct peer_info_list *list, struct peer_in
     new_list->next = list;
     return new_list;
 }
+
 /**
  * Concatène list2 à la fin de list1
  */

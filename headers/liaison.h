@@ -10,8 +10,9 @@
 #define T2 1 // durée d'attente en seconde
 
 #include "peer_info.h"
+#include "enchere.h"
 
-int join_auction(struct sockaddr_in6 self_ip, int *id, int *nb_peer, struct peer_info_list **peer_list, struct in6_addr *adr_encheres, u_int16_t *port_encheres, char public_key[113]);
+int join_auction(struct sockaddr_in6 self_ip, int *id, int *nb_peer, struct peer_info_list **peer_list, struct in6_addr *adr_encheres, u_int16_t *port_encheres, char public_key[113], struct enchere_list **enchere_list);
 struct message send_code50_51(struct message *code5, struct peer_info_list *peer_list, int id);
 struct message recv_code50_51(int sock_client);
 int send_code7(int socket, u_int16_t id, struct in6_addr encheres_ip, u_int16_t encheres_port, u_int32_t nb, struct in6_addr q_ip, u_int16_t q_port, char *cle, struct peer_info_list *list);

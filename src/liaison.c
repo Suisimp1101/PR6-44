@@ -11,6 +11,7 @@
 #include "util.h"
 #include "message.h"
 #include "peer_info.h"
+#include "enchere.h"
 
 #include "debug.h"
 
@@ -22,7 +23,7 @@
  * 
  * @returns 1 si on reçoit une réponse d'un pair du système d'enchères, et 0 sinon
  */
-int join_auction(struct sockaddr_in6 self_ip, int *id, int *nb_peer, struct peer_info_list **peer_list, struct in6_addr *adr_encheres, u_int16_t *port_encheres, char public_key[113])
+int join_auction(struct sockaddr_in6 self_ip, int *id, int *nb_peer, struct peer_info_list **peer_list, struct in6_addr *adr_encheres, u_int16_t *port_encheres, char public_key[113], struct enchere_list **enchere_list)
 {
     int sock_udp = socket(PF_INET6, SOCK_DGRAM, 0);
     struct sockaddr_in6 adrsend = get_group_address(ADRESSE_LIAISON, PORT_LIAISON);
@@ -56,6 +57,8 @@ int join_auction(struct sockaddr_in6 self_ip, int *id, int *nb_peer, struct peer
 
             *adr_encheres = code7.IP;
             *port_encheres = code7.PORT;
+
+            recv_code81(client_tcp, enchere_list);
 
             shutdown(client_tcp, SHUT_RDWR);
             close(client_tcp);
@@ -108,7 +111,7 @@ struct message recv_code50_51(int sock_client)
 /**
  * Envoie le code 7 dans le socket donné (le code 7 n'est envoyé qu'en TCP/TLS)
  * 
- * @returns le nombre d'octets reçus
+ * @returns le nombre d'octets envoyés
  */
 int send_code7(int socket, u_int16_t id, struct in6_addr encheres_ip, u_int16_t encheres_port, u_int32_t nb, struct in6_addr q_ip, u_int16_t q_port, char *cle, struct peer_info_list *list)
 {
@@ -137,7 +140,7 @@ struct peer_info_list *recv_peerinfo_list(int socket, u_int32_t nb)
     char *buffer_of_list = malloc(size); // on alloue un buffer qui récupèrera les infos concaténées après le message
     if(recv(socket, buffer_of_list, size, 0) < size)
     {
-        perror("get_peer_info_from_msg_list_from_code7:recv");
+        perror("recv_peerinfo_list:recv");
         return NULL;
     }
     list = concat_peer_info_list(list, buf_to_peerinfo_list(buffer_of_list, nb)); // on ajoute récupère tous les éléments de la liste (infos concaténées)
