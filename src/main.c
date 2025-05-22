@@ -106,7 +106,7 @@ void *listening_on_liaison_thread(void *args)
 /**
  * Thread lisant en continu sur l'adresse enchère
  */
-void *listening_on_consensus_thread(void *args)
+void *listening_on_auction_thread(void *args)
 {
     int reading_sock = join_group_in6addr(adresse_encheres, port_encheres);
     int sock_udp_send = socket(PF_INET6, SOCK_DGRAM, 0);
@@ -134,6 +134,12 @@ void *listening_on_consensus_thread(void *args)
             sign(pkey, message, strlen(message), &signature, &slen);
             struct message code1 = get_message(1, id, lmess, slen, message, (char *)signature, &self_ip.sin6_addr, self_ip.sin6_port, NULL, 0, 0, 0);
             send_message(sock_udp_send, code1, &peer);
+        }
+        struct message rec_message = buf_to_message(message);
+        //TODO : prendre les codes 8, 9, 10, 11 avec un if cas par cas
+        if(rec_message.CODE == 8){
+            struct enchere enchere = get_auction(rec_message.ID, rec_message.ID, rec_message.NUMV, rec_message.PRIX);
+            recv_code8(enchere_list, enchere);
         }
     }
 
@@ -193,7 +199,7 @@ int main()
     pthread_t serv_tcp = init_server_tcp_thread(&server_tcp);
     join_auction(self_ip, &id, &nb_peer, &peer_list, &adresse_encheres, &port_encheres, pubkey_str);
     pthread_t read_liaison = init_listening_on_liaison_thread();
-    pthread_t read_consensus = init_listening_on_consensus_thread();
+    pthread_t read_consensus = init_listening_on_auction_thread();
 
     //gestion d'entrées d'utilisateur
     while(sig){
@@ -201,7 +207,7 @@ int main()
         show_commands();
         fgets(bufferInput, 100, stdin);
         int res_input = parse_input(bufferInput);   //résultat du contenu du parser
-        treat_parse(res_input, sock_udp_send, id, &cpt, &enchere_list);
+        treat_parse(res_input, sock_udp_send, id, &cpt, &enchere_list, adresse_encheres, port_encheres);
     }
     
     //---------------DEBUG---------------//

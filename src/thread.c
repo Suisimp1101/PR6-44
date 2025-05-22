@@ -28,13 +28,13 @@ pthread_t init_listening_on_liaison_thread()
 }
 
 /**
- * Initialise le thread listening_on_consensus_thread
+ * Initialise le thread listening_on_auction_thread
  * @returns le thread
  */
-pthread_t init_listening_on_consensus_thread()
+pthread_t init_listening_on_auction_thread()
 {
     pthread_t thread;
-    pthread_create(&thread, NULL, listening_on_consensus_thread, NULL);
+    pthread_create(&thread, NULL, listening_on_auction_thread, NULL);
     return thread;
 }
 

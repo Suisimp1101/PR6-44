@@ -7,7 +7,8 @@
 
 struct enchere
 {
-    u_int16_t ID;           //identifiant du superviseur
+    u_int16_t ID;           //identifiant de l'utilisateur
+    u_int16_t ID_superviseur;   //identifiant du superviseur
     u_int32_t NUMV;         //numéro de vente
     u_int32_t PRIX;         //prix actuel
 };
@@ -18,14 +19,18 @@ struct enchere_list
     struct enchere_list *next;  //enchères suivantes
 };
 
-int start_auction(int sock_udp_send, u_int16_t id, u_int16_t *cpt, u_int32_t prix, struct enchere_list **list);
-int outbid(int sock_udp_send, u_int16_t id, u_int32_t numv, u_int32_t prix);
+int start_auction(int sock_udp_send, u_int16_t id, u_int16_t *cpt, u_int32_t prix, struct enchere_list **list, struct in6_addr adresse, u_int16_t port);
+int outbid(int sock_udp_send, u_int16_t id, u_int32_t numv, u_int32_t prix, struct in6_addr adresse, u_int16_t port);
 struct message get_code8(struct enchere enchere);
+void recv_code8(struct enchere_list *list, struct enchere enchere);
 struct message get_code9(u_int16_t id, u_int32_t numv, u_int32_t prix);
+//TODO: ajouter recv_code9
+struct message get_code10(u_int16_t id, u_int32_t numv, u_int32_t prix);
+void recv_code10(struct enchere_list *list, struct enchere enchere);
 
 // fonctions sur struct enchere
 u_int32_t get_numv(u_int16_t id, u_int16_t cpt);
-struct enchere get_auction(u_int16_t id, u_int32_t numv, u_int32_t prix);
+struct enchere get_auction(u_int16_t id, u_int16_t id_s, u_int32_t numv, u_int32_t prix);
 void print_enchere(struct enchere enchere); 
 
 //fonctions sur struct enchere list
