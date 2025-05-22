@@ -10,7 +10,7 @@
 #define T2 1 // durée d'attente en seconde
 
 #include "peer_info.h"
-#include "enchere.h"
+#include "struct_enchere.h"
 
 int join_auction(struct sockaddr_in6 self_ip, int *id, int *nb_peer, struct peer_info_list **peer_list, struct in6_addr *adr_encheres, u_int16_t *port_encheres, char public_key[113], struct enchere_list **enchere_list);
 struct message send_code50_51(struct message *code5, struct peer_info_list *peer_list, int id);
