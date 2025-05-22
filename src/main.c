@@ -29,7 +29,7 @@ EVP_PKEY *pkey = NULL;          // clé privée
 EVP_PKEY *pubkey = NULL;        // clé publique
 char pubkey_str[113];
 struct peer_info_list *peer_list = NULL;    // liste des infos des autres pairs dans l'enchère (on l'initialise vide)
-struct enchere_list *enchere_list = NULL;
+struct enchere_list *enchere_list = NULL;   // liste des enchères en cours dans le système
 u_int16_t cpt = 0; // compteur d'enchères initiées
 
 struct sockaddr_in6 self_ip; // le sockaddr_in6 de notre server tcp (= adresse perso)
@@ -67,6 +67,7 @@ void *server_tcp_thread(void *args)
                 printf("server_tcp_thread:send_to_list: %i / %i messages envoyés\n", nb_peer-size-1, nb_peer-1);
             int sent = send_code7(sock_new_peer, id, adresse_encheres, port_encheres, nb_peer, self_ip.sin6_addr, self_ip.sin6_port, pubkey_str, peer_list);
             if (sent < 0) printf("Erreur d'envoi du code 7");
+            send_code81(sock_new_peer, enchere_list);
         }
         shutdown(sock_new_peer, SHUT_RDWR);
         close(sock_new_peer);
@@ -197,7 +198,7 @@ int main()
     // print_peerinfo(get_peer_info(0, self_ip.sin6_addr, self_ip.sin6_port, NULL)); // DEBUG affiche sa propre ip
 
     pthread_t serv_tcp = init_server_tcp_thread(&server_tcp);
-    join_auction(self_ip, &id, &nb_peer, &peer_list, &adresse_encheres, &port_encheres, pubkey_str);
+    join_auction(self_ip, &id, &nb_peer, &peer_list, &adresse_encheres, &port_encheres, pubkey_str, &enchere_list);
     pthread_t read_liaison = init_listening_on_liaison_thread();
     pthread_t read_consensus = init_listening_on_auction_thread();
 
