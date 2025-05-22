@@ -246,7 +246,7 @@ int available_id(struct peer_info_list *list, u_int16_t id)
  */
 u_int16_t get_available_id(struct peer_info_list *list, u_int16_t id)
 {
-    u_int16_t current_id = 0;
+    u_int16_t current_id = 1;
     while(!available_id(list, current_id) || current_id == id)
         current_id++;
     return current_id;
