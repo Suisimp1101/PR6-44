@@ -173,6 +173,18 @@ int read_select(int read_sock, int seconds)
 }
 
 /**
+ * affiche les commandes possibles à utiliser
+ */
+void show_commands(){
+    printf("-------------------------------\n") ;
+    printf("Saisissez une commande : \n");
+    printf("commencer => lancer une enchère\n");
+    printf("surrencherir => surrenchérir une enchère\n");
+    printf("quitter => quitter une enchère\n");
+    printf("afficher => afficher la liste des enchères\n");
+    printf("-------------------------------\n") ;
+}
+
  * @returns une clé publique au format string (en fonction d'un fichier pem)
  */
 char *get_public_key_str(char *buf)
@@ -190,5 +202,3 @@ char *get_public_key_str(char *buf)
     fclose(f);
     return buf;
 }
-
-

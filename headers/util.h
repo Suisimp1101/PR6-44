@@ -13,6 +13,7 @@ int join_group_in6addr(struct in6_addr ADRESSE, int PORT);
 struct sockaddr_in6 get_group_address(char *ADRESSE, int PORT);
 struct sockaddr_in6 init_self_ip(int sock);
 int read_select(int read_sock, int seconds);
+void show_commands();
 char *get_public_key_str(char *buf);
 
 #endif

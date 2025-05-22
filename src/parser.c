@@ -1,0 +1,96 @@
+#include <arpa/inet.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/types.h>
+
+#include "enchere.h"
+#include "parser.h"
+#include "util.h" 
+
+
+int parse_input(char *buffer)   //lit les entrées dans le terminal
+{
+    if(strcmp(buffer,"commencer\n") == 0) {
+        return 1;   // débute une enchère
+    }else if(strcmp(buffer,"surrencherir\n") == 0){
+        return 2;   // surrenchérir
+    }else if(strcmp(buffer,"quitter\n") == 0){
+        return 3;   //quitter une enchère
+    }else if(strcmp(buffer, "afficher\n") == 0){
+        return 4;
+    }else{
+        return -1;
+    }
+
+}
+
+void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struct enchere_list **list)
+{
+    u_int32_t prix;
+    u_int32_t numv;
+    switch (res)
+    {
+    case 1:         //Débuter une enchere   
+        prix = ask_price();
+        int auction = start_auction(sock_udp_send, id, cpt, prix, list);
+        if(auction == -1){
+            perror("start_auction");
+        }
+        break;
+
+    case 2:         //surrenchérir
+        prix = ask_price();
+        numv = ask_numv(*list);
+        int bid = outbid(sock_udp_send, id, numv, prix);
+        if(bid == -1){
+            perror("outbid");
+        }
+        break;
+
+    case 3:         //TODO : quitter l'enchère (partie e)
+        //A compléter
+        break;
+
+    case 4:         //afficher la liste des enchères
+        print_enchere_list(*list);
+        break;
+
+    default:
+        //Renvoyer un message d'erreur pour dire que l'input ne fait pas partie des commandes
+        printf("La commande n'existe pas\n");
+        break;
+    }
+}
+
+u_int32_t ask_price(){
+    char *adr_input;
+    char bufferInput[100]; 
+    u_int32_t prix;
+
+    printf("Saisissez un prix initial pour l'enchère:\n");
+    fgets(bufferInput, 100, stdin);
+    prix = strtoul(bufferInput, &adr_input, 10);
+    while(strcmp(adr_input, "\n") != 0 || strcmp(bufferInput, "\n") == 0) {       //Vérifie que l'utilisateur entre bel et bien des nombres et pas autre chose
+        printf("Veuillez saisir un nombre correct!\n");
+        fgets(bufferInput, 100, stdin);
+        prix = (u_int32_t) strtoul(bufferInput, &adr_input, 10);
+    }
+    printf("prix : %i\n", prix);
+    return prix;
+}
+
+u_int32_t ask_numv(struct enchere_list *list){
+    char *adr_input;
+    char bufferInput[100]; 
+
+    printf("Saisissez le numéro de vente de l'enchère:\n");     //Vérifie que le numv saisi par l'utilisateur existe bien
+    fgets(bufferInput, 100, stdin);
+    u_int32_t numv = (u_int32_t) strtoul(bufferInput, &adr_input, 10);
+    while(!exists(list, numv)){
+        printf("Veuillez saisir un numéro de vente correct!\n");
+        fgets(bufferInput, 100, stdin);
+        numv = (u_int32_t) strtoul(bufferInput, &adr_input, 10);
+    }
+    return numv;
+}

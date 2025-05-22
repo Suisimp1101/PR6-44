@@ -13,6 +13,7 @@
 #include "liaison.h"
 #include "enchere.h"
 #include "thread.h"
+#include "parser.h"
 #include "key.h"
 #include "consensus.h"
 
@@ -22,12 +23,14 @@
 
 #include "debug.h"
 
-int id = 0;                 // id du pair
+int id = 1;                 // id du pair
 int nb_peer = 1;            // nombre de pairs dans le groupe d'enchères
 EVP_PKEY *pkey = NULL;          // clé privée
 EVP_PKEY *pubkey = NULL;        // clé publique
 char pubkey_str[113];
 struct peer_info_list *peer_list = NULL;    // liste des infos des autres pairs dans l'enchère (on l'initialise vide)
+struct enchere_list *enchere_list = NULL;
+u_int16_t cpt = 0; // compteur d'enchères initiées
 
 struct sockaddr_in6 self_ip; // le sockaddr_in6 de notre server tcp (= adresse perso)
 
@@ -183,28 +186,34 @@ int main()
     get_public_key_str(pubkey_str);
 
     int server_tcp = init_tcp_server(0); // on le close dans son thread
+    int sock_udp_send = socket(PF_INET6, SOCK_DGRAM, 0);
     self_ip = init_self_ip(server_tcp);
     // print_peerinfo(get_peer_info(0, self_ip.sin6_addr, self_ip.sin6_port, NULL)); // DEBUG affiche sa propre ip
 
     pthread_t serv_tcp = init_server_tcp_thread(&server_tcp);
     join_auction(self_ip, &id, &nb_peer, &peer_list, &adresse_encheres, &port_encheres, pubkey_str);
     pthread_t read_liaison = init_listening_on_liaison_thread();
-    
     pthread_t read_consensus = init_listening_on_consensus_thread();
 
+    //gestion d'entrées d'utilisateur
+    while(sig){
+        char bufferInput[100];
+        show_commands();
+        fgets(bufferInput, 100, stdin);
+        int res_input = parse_input(bufferInput);   //résultat du contenu du parser
+        treat_parse(res_input, sock_udp_send, id, &cpt, &enchere_list);
+    }
+    
     //---------------DEBUG---------------//
     // permet d'afficher quand on peut rejoindre le système d'enchères, puis affiche tous les pairs enregistrés toutes les 5 secondes
     printf("c'est bon\n");
-    while(sig) // tous les while(sig) ne sont pour le moment pas fonctionnel
+    // tous les while(sig) ne sont pour le moment pas fonctionnel
     // TODO : mettre en place un système qui met sig = 0, qui libère les ressources et arrête le programme
-    {
-        sleep(5);
-        print_peerinfo_list(peer_list);
-        printf("id : %i, nb_peer : %i\n", id, nb_peer);
-    }
+
     //---------------DEBUG---------------//
     // TODO : gérer le signal SIGINT pour qu'il exécute le code suivant et faire en sorte que les threads se stoppent
     // TODO : SIGINT nous fait quitter toutes les listes
+
     //exit :
         sig = 0;
         pthread_join(serv_tcp, NULL);
@@ -213,3 +222,4 @@ int main()
         free_list(peer_list);
         return 0;
 }
+
