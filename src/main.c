@@ -126,7 +126,6 @@ void *listening_on_auction_thread(void *args)
         u_int8_t i = *(u_int8_t *)message; //TODO : A verifier
         message = realloc(message, sizeof_buffer(i));
         n = recv(reading_sock, message+1, sizeof_buffer(i)-1, 0);
-        message[n] = '\0';
         if (n < 0) { perror("recv"); break; }
 
         if (i==2){
@@ -139,22 +138,24 @@ void *listening_on_auction_thread(void *args)
         }
         struct message rec_message = buf_to_message(message);
         //TODO : prendre les codes 8, 9, 10, 11 avec un if cas par cas
+        u_int16_t ID_superviseur;
+        struct enchere enchere;
         switch(rec_message.CODE){
             case 8:      //cas: code 8
-                struct enchere enchere = get_auction(rec_message.ID, rec_message.ID, rec_message.NUMV, rec_message.PRIX);
-                recv_code8(id, enchere_list, enchere);
+                enchere = get_auction(rec_message.ID, rec_message.ID, rec_message.NUMV, rec_message.PRIX);
+                recv_code8(id, &enchere_list, enchere);
                 break;
                 
             case 9:     //cas: code 9
-                u_int16_t ID_superviseur = get_ID_superviseur(enchere_list, rec_message.NUMV);
-                struct enchere enchere_p = get_auction(rec_message.ID, ID_superviseur, rec_message.NUMV, rec_message.PRIX);
-                recv_code9(id, enchere_list, enchere_p, sock_udp_send, adresse_encheres, port_encheres);
+                ID_superviseur = get_ID_superviseur(enchere_list, rec_message.NUMV);
+                enchere = get_auction(rec_message.ID, ID_superviseur, rec_message.NUMV, rec_message.PRIX);
+                recv_code9(id, enchere_list, enchere, sock_udp_send, adresse_encheres, port_encheres);
                 break;
             
             case 10:    //cas: code 10
-                u_int16_t ID_superviseur = get_ID_superviseur(enchere_list, rec_message.NUMV);
-                struct enchere enchere = get_auction(rec_message.ID, ID_superviseur, rec_message.NUMV, rec_message.PRIX);
-                recv_code10(enchere_list, enchere);
+                ID_superviseur = get_ID_superviseur(enchere_list, rec_message.NUMV);
+                enchere = get_auction(rec_message.ID, ID_superviseur, rec_message.NUMV, rec_message.PRIX);
+                recv_code10(&enchere_list, enchere);
                 break;
             case 15:    //cas: code 15
                 recv_code15(rec_message.ID, rec_message.NUMV);
