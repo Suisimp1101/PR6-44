@@ -34,6 +34,10 @@ void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struc
     {
     case 1:         //Débuter une enchere   
         prix = ask_price();
+        if(prix == -1){
+            printf("retour en arrière\n");      //debug
+            break;
+        }
         int auction = start_auction(sock_udp_send, id, cpt, prix, list, adresse_enchere, port);
         if(auction == -1){
             perror("start_auction");
@@ -41,8 +45,17 @@ void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struc
         break;
 
     case 2:         //surrenchérir
-        prix = ask_price();
+        prix = ask_price();    
+        if(prix == -1){         //si l'utilsateur entre "retour"
+            printf("retour en arrière\n");      //debug
+            break;
+        }
         numv = ask_numv(*list);
+        if(numv == -1){
+            printf("retour en arrière\n");      //debug
+            treat_parse(2, sock_udp_send, id, cpt, list, adresse_enchere, port);
+            break;
+        }
         int bid = outbid(sock_udp_send, id, numv, prix, adresse_enchere, port);
         if(bid == -1){
             perror("outbid");
@@ -59,38 +72,57 @@ void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struc
 
     default:
         //Renvoyer un message d'erreur pour dire que l'input ne fait pas partie des commandes
-        printf("La commande n'existe pas\n");
+        printf("La commande n'a pas été reconnue\n");
         break;
     }
 }
 
-u_int32_t ask_price(){
+u_int32_t ask_price()
+{
     char *adr_input;
     char bufferInput[100]; 
     u_int32_t prix;
 
-    printf("Saisissez un prix initial pour l'enchère:\n");
+    printf("Saisissez un prix pour l'enchère:\n");
     fgets(bufferInput, 100, stdin);
+    if(strcmp(bufferInput, "retour\n") == 0)
+    {
+        return -1;
+    }
     prix = strtoul(bufferInput, &adr_input, 10);
-    while(strcmp(adr_input, "\n") != 0 || strcmp(bufferInput, "\n") == 0) {       //Vérifie que l'utilisateur entre bel et bien des nombres et pas autre chose
+    while(strcmp(adr_input, "\n") != 0 || strcmp(bufferInput, "\n") == 0)
+    {       
         printf("Veuillez saisir un nombre correct!\n");
         fgets(bufferInput, 100, stdin);
+        if(strcmp(bufferInput, "retour\n") == 0)
+        {
+            return -1;
+        }
         prix = (u_int32_t) strtoul(bufferInput, &adr_input, 10);
     }
     printf("prix : %i\n", prix);
     return prix;
 }
 
-u_int32_t ask_numv(struct enchere_list *list){
+u_int32_t ask_numv(struct enchere_list *list)
+{
     char *adr_input;
     char bufferInput[100]; 
 
     printf("Saisissez le numéro de vente de l'enchère:\n");     //Vérifie que le numv saisi par l'utilisateur existe bien
     fgets(bufferInput, 100, stdin);
+    if(strcmp(bufferInput, "retour\n") == 0)
+    {
+        return -1;
+    }
     u_int32_t numv = (u_int32_t) strtoul(bufferInput, &adr_input, 10);
     while(!exists(list, numv)){
         printf("Veuillez saisir un numéro de vente correct!\n");
         fgets(bufferInput, 100, stdin);
+        if(strcmp(bufferInput, "retour\n") == 0)
+        {
+            return -1;
+        }
         numv = (u_int32_t) strtoul(bufferInput, &adr_input, 10);
     }
     return numv;

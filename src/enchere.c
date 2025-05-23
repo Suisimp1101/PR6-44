@@ -26,6 +26,10 @@ int start_auction(int sock_udp_send, u_int16_t id, u_int16_t *cpt, u_int32_t pri
     struct enchere new_enchere = get_auction(id, id, numv, prix);
     struct message code8 = get_code8(new_enchere);
     *list = add_enchere(*list, new_enchere);
+    printf("-------------------------------\n");
+    printf("Une nouvelle enchère a été ajoutée !\n");
+    printf("Numéro de l'enchère : %i\n", numv);
+    printf("-------------------------------\n");
     return send_message(sock_udp_send, code8, &adrsend);
 }
 
@@ -35,12 +39,18 @@ int start_auction(int sock_udp_send, u_int16_t id, u_int16_t *cpt, u_int32_t pri
  */
 int outbid(int sock_udp_send, u_int16_t id, u_int32_t numv, u_int32_t prix, struct in6_addr adresse, u_int16_t port){
     struct sockaddr_in6 adrsend = get_group_address_in6addr(adresse, port);
-
     struct message code9 = get_code9(id, numv, prix);
+
+    //debug
+    printf("-------------------------------\n");
+    printf("Proposition de surrenchère envoyée !\n");
+    printf("Numéro de l'enchère : %i\n", numv);
+    printf("Nouveau prix proposé: %i\n", prix);
+    printf("-------------------------------\n");
     return send_message(sock_udp_send, code9, &adrsend);
 }
 
-//TODO: code pour recv_code10  
+
 
 /**
  * @returns le message de code 8 en fonction d'un struct enchère
@@ -50,9 +60,10 @@ struct message get_code8(struct enchere enchere)
     return get_message(8, enchere.ID, 0, 0, NULL, NULL, NULL , 0 , NULL, enchere.NUMV, enchere.PRIX, 0);
 }
 
-void recv_code8(struct enchere_list *list, struct enchere enchere)  //ajoute enchere dans la liste lorsqu'un code 8 est reçu
+void recv_code8(u_int16_t id, struct enchere_list **list, struct enchere enchere)  //ajoute enchere dans la liste lorsqu'un code 8 est reçu
 {
-    add_enchere(list, enchere);
+    if(id != enchere.ID_superviseur)
+        *list = add_enchere(*list, enchere);
 }
 
 /**
@@ -63,24 +74,67 @@ struct message get_code9(u_int16_t id, u_int32_t numv, u_int32_t prix)
     return get_message(9, id, 0, 0, NULL, NULL, NULL, 0, NULL, numv, prix, 0);
 }
 
-
-//TODO: code pour recv_code9 => ce qu il doit faire => il doit verif son ID puis le prix de la surrenchere
-
-void recv_code9(u_int16_t id, struct enchere_list *list, struct enchere enchere)
+/**
+ * destinée au superviseur, vérifie que le prix de la surrenchère soit supérieure à celle actuelle
+ * si elle l'est, envoie un message de code 10  (accepte)
+ * sinon envoie un message de code 15 (refuse)
+ */
+void recv_code9(u_int16_t id, struct enchere_list *list, struct enchere enchere, int sock_udp_send, struct in6_addr adresse, u_int16_t port)
 {   
-    //TODO: faire le code
+    if(enchere.ID_superviseur == id){       //vérifie si le réceptionneur est bien le superviseur de l'enchère
+        struct enchere *enchere_s = search_enchere(list, enchere.NUMV);
+        struct sockaddr_in6 adrsend = get_group_address_in6addr(adresse, port); 
+        if(enchere_s->PRIX < enchere.PRIX){     
+            printf("Surrenchère acceptée !");        //debug
+            struct message code10 = get_code10(enchere.ID, enchere.NUMV, enchere.PRIX);
+            send_message(sock_udp_send, code10, &adrsend);
+        }else{
+            printf("Surrenchère refusée !");        //debug
+            struct message code15 = get_code15(enchere.ID, enchere.NUMV, enchere.PRIX);
+            send_message(sock_udp_send, code15, &adrsend);
+        }
+    }
 }
 
-//TODO : le déplacer pour le consensus
+/**
+ * @returns le message de code 10 en fonction de l'id, numv et prix de la surrenchère
+ */
 struct message get_code10(u_int16_t id, u_int32_t numv, u_int32_t prix)
 {
     return get_message(10, id, 0, 0, NULL, NULL, NULL, 0, NULL, numv, prix, 0);
 }
 
+
 //TODO: code pour recv_code10 
-void recv_code10(struct enchere_list *list, struct enchere enchere)
+void recv_code10(struct enchere_list **list, struct enchere enchere)
 {
-    update_enchere(list, enchere);
+    //TODO: attendre le consensus (appel du thread -> va voir dans le groupe) puis exécuter la suite si le consensus est validé
+    *list = update_enchere(*list, enchere);
+    printf("-------------------------------\n");
+    printf("La surrenchère de l'identifiant %i pour la vente %i a été acceptée !\n", enchere.ID, enchere.NUMV);
+    printf("Nouveau prix de l'enchère %i : %i\n", enchere.NUMV, enchere.PRIX);
+    printf("-------------------------------\n");
+}
+
+/**
+ * @returns le message de code 15 en fonction de l'id, numv et prix de la surrenchère refusée
+ */
+struct message get_code15(u_int16_t id, u_int32_t numv, u_int32_t prix)
+{
+    return get_message(15, id, 0, 0, NULL, NULL, NULL, 0, NULL, numv, prix, 0);
+}
+
+
+/**
+ * affiche un message informant le refus d'une surrenchère
+ */
+void recv_code15(u_int16_t id, u_int32_t numv)
+{
+    printf("-------------------------------\n");
+    printf("CODE 15\n");
+    printf("La surrenchère de l'identifiant %i pour la vente %i a été refusée\n", id, numv);
+    printf("Motif: Prix trop bas\n");
+    printf("-------------------------------\n");
 }
 
 
