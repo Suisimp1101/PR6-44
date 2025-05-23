@@ -143,21 +143,23 @@ struct enchere_list *remove_enchere(struct enchere_list *list_enchere, u_int32_t
     return list_enchere;
 }
 
+/**
+ * @returns la liste d'enchères mise à jour avec l'enchère passée en paramètre
+ */
+
 struct enchere_list *update_enchere(struct enchere_list *list_enchere, struct enchere enchere)
 {
     struct enchere_list *list = list_enchere;       //remplace l'enchère existante par la surrenchère si le prix de cette dernière est strictement supérieure
-    if(exists(list_enchere, enchere.NUMV)){
-        while(list_enchere->next != NULL){
-            if(list_enchere->enchere.NUMV == enchere.NUMV){
+    if(exists(list, enchere.NUMV)){
+        while(list != NULL){
+            if(list->enchere.NUMV == enchere.NUMV){
                 list->enchere = enchere;
-            }else{
-                list->enchere = list_enchere->enchere;
             }
         }
     }else{
         printf("L'enchère n'existe pas!\n");    //DEBUG
     }
-    return list;
+    return list_enchere;
 }
 
 /**
@@ -175,14 +177,39 @@ void print_enchere_list(struct enchere_list *list)  //affiche la liste d'enchèr
 }
 
 /**
- * @returns si une enchère de numéro de vente numv existe
+ * @returns l'enchère correspondant au numéro de vente numv
  */
-int exists(struct enchere_list *list, u_int32_t numv){
+struct enchere *search_enchere(struct enchere_list *list, u_int32_t numv)
+{
     while(list != NULL)
     {
-        if(list->enchere.NUMV == numv)
-            return 1;
+        if(list->enchere.NUMV == numv){
+            return &list->enchere;
+        }
         list = list->next;
+    }
+    return NULL;
+}
+
+/**
+ * @returns si l'enchère de numéro numv existe
+ */
+
+int exists(struct enchere_list *list, u_int32_t numv)
+{
+    struct enchere *res = search_enchere(list, numv);
+    return res != NULL;
+}
+
+/**
+ * @returns l'identifiant du superviseur correspondant au numéro de vente si l'enchère associée à ce numéro existe
+ */
+u_int16_t get_ID_superviseur(struct enchere_list *list, u_int32_t numv)
+{
+    if(exists(list, numv))
+    {
+        struct enchere *res = search_enchere(list, numv);
+        return res->ID_superviseur;
     }
     return 0;
 }

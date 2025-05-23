@@ -30,7 +30,9 @@ struct enchere_list *add_enchere(struct enchere_list *list, struct enchere enche
 struct enchere_list *remove_enchere(struct enchere_list *list, u_int32_t numv);
 struct enchere_list *update_enchere(struct enchere_list *list_enchere, struct enchere enchere);
 void print_enchere_list(struct enchere_list *list); 
+struct enchere *search_enchere(struct enchere_list *list, u_int32_t numv);
 int exists(struct enchere_list *list, u_int32_t numv);
+u_int16_t get_ID_superviseur(struct enchere_list *list, u_int32_t numv);
 void free_enchere_list(struct enchere_list *list);
 size_t sizeof_enchere_list(struct enchere_list *list);
 int enchere_list_to_buf(struct enchere_list *list, char *buffer);
