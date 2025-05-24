@@ -3,6 +3,7 @@
 #include <string.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <openssl/ssl.h>
 
 #include "struct_enchere.h"
 #include "enchere.h"
@@ -10,6 +11,7 @@
 #include "peer_info.h"
 #include "util.h"
 #include "liaison.h"
+#include "tls_communication.h"
 
 /*******************************************************enchere*******************************************************/
 
@@ -143,22 +145,22 @@ void recv_code15(u_int16_t id, u_int32_t numv)
  * 
  * @returns le nombre d'octets envoyés
  */
-int send_code81(int socket, struct enchere_list *enchere_list)
+int send_code81(SSL *ssl, struct enchere_list *enchere_list)
 {
-    size_t length = sizeof_enchere_list(enchere_list) / sizeof_enchere();
-    struct message code81 = get_message(81, 0, 0, 0, NULL, NULL, NULL, 0, NULL, 0, 0, (u_int32_t)length);
+    size_t length = sizeof_enchere_list(enchere_list);
+    struct message code81 = get_message(81, 0, 0, 0, NULL, NULL, NULL, 0, NULL, 0, 0, (u_int32_t)length / sizeof_enchere());
     length += sizeof_buffer(81);
     char *buffer = malloc(length); // on alloue l'espace nécessaire (code81 + list)
     memset(buffer, 0, length);
     int size = message_to_buf(code81, buffer); // on copie le message dans le buffer
     size += enchere_list_to_buf(enchere_list, buffer+size); // on copie la liste dans le buffer
-    int sent = send(socket, buffer, size, 0); // on envoie le tout
+    int sent = SSL_write(ssl, buffer, size); // on envoie le tout
     free(buffer);
     return sent;
 }
 
-void recv_code81(int socket, struct enchere_list **list)
+void recv_code81(SSL *ssl, struct enchere_list **list)
 {
-    struct message code81 = recv_message(socket, 81, NULL, NULL);
-    *list = recv_enchere_list(socket, code81.NB);
+    struct message code81 = recv_message_TLS(ssl, 81);
+    *list = recv_enchere_list(ssl, code81.NB);
 }

@@ -3,10 +3,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <openssl/ssl.h>
 
 #include "message.h"
 #include "peer_info.h"
 #include "util.h"
+#include "tls_communication.h"
 
 #include "debug.h"
 
@@ -215,13 +217,15 @@ int send_to_list(struct message msg, struct peer_info_list *list)
             errors++;
             continue;
         }
-        if(send(sockfd, buf_of_msg, size, 0) < 0)
+        SSL_CTX *ctx;
+        SSL *ssl = init_client_TLS(sockfd, &ctx);
+        if(SSL_write(ssl, buf_of_msg, size) < 0)
         {
             perror("send_to_list:send");
             errors++;
             continue;
         }
-        close(sockfd);
+        free_TLS(sockfd, ssl, ctx);
         list = list->next;
     }
     free(buf_of_msg);

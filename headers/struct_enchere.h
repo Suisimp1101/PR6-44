@@ -2,6 +2,7 @@
 #define STRUCT_ENCHERE_H
 
 #include <sys/types.h>
+#include <openssl/ssl.h>
 
 struct enchere
 {
@@ -38,6 +39,6 @@ size_t sizeof_enchere_list(struct enchere_list *list);
 int enchere_list_to_buf(struct enchere_list *list, char *buffer);
 struct enchere_list *buf_to_enchere_list(char *buffer, int nb);
 struct enchere_list *concat_enchere_list(struct enchere_list *list1, struct enchere_list *list2);
-struct enchere_list *recv_enchere_list(int socket, u_int32_t nb);
+struct enchere_list *recv_enchere_list(SSL *ssl, u_int32_t nb);
 
 #endif

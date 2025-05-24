@@ -6,7 +6,7 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
-#include <openssl/evp.h>
+#include <openssl/ssl.h>
 
 #include "main.h"
 #include "util.h"
@@ -16,6 +16,7 @@
 #include "parser.h"
 #include "key.h"
 #include "consensus.h"
+#include "tls_communication.h"
 
 #include "message.h"
 #include "peer_info.h"
@@ -55,23 +56,28 @@ void *server_tcp_thread(void *args)
             perror("server_tcp_thread:accept");
             continue;
         }
+
+        // TODO : Mettre en place le TLS (faire une fonction send_message et recv_message 
+        // pour le tls, et mettre en TLS à la place de TCP sur toutes les autres fonctions appelées ici)
+
+        SSL_CTX *ctx;
+        SSL *ssl = init_server_TLS(sock_new_peer, &ctx);
         
-        struct message code5_6 = recv_message(sock_new_peer, 5, NULL, NULL); // la taille du message de code 5 est égale à celle du message de code 6
+        struct message code5_6 = recv_message_TLS(ssl, 5); // la taille du message de code 5 est égale à celle du message de code 6
         if(code5_6.CODE == 5)
         {
-            struct message code50_51 = send_code50_51(&code5_6, peer_list, id); // on récupère le msg de code 50 ou 51 en fonction de code5
-            send_message(sock_new_peer, code50_51, NULL);
+            struct message code50_51 = get_code50_51(&code5_6, peer_list, id); // on récupère le msg de code 50 ou 51 en fonction de code5
+            send_message_TLS(ssl, code50_51);
 
             struct message code6 = get_message(6, code5_6.ID, 0, 0, NULL, NULL, &(code5_6.IP), code5_6.PORT, code5_6.CLE, 0, 0, 0);
             int size = send_to_list(code6, peer_list); // on envoie un message de code 6 à tous les pairs faisant partie du système d'enchères (pour ajouter le pair dans leur liste)
             if(size > 0)
                 printf("server_tcp_thread:send_to_list: %i / %i messages envoyés\n", nb_peer-size-1, nb_peer-1);
-            int sent = send_code7(sock_new_peer, id, adresse_encheres, port_encheres, nb_peer, self_ip.sin6_addr, self_ip.sin6_port, pubkey_str, peer_list);
+            int sent = send_code7(ssl, id, adresse_encheres, port_encheres, nb_peer, self_ip.sin6_addr, self_ip.sin6_port, pubkey_str, peer_list);
             if (sent < 0) printf("Erreur d'envoi du code 7");
-            send_code81(sock_new_peer, enchere_list);
+            send_code81(ssl, enchere_list);
         }
-        shutdown(sock_new_peer, SHUT_RDWR);
-        close(sock_new_peer);
+        free_TLS(sock_new_peer, ssl, ctx);
         peer_list = add_peer_info(peer_list, get_peer_info_from_msg(code5_6)); // on ajoute le nouveau pair dans notre liste (qu'on reçoive un code 5 ou 6)
         nb_peer++; // on augmente le nombre de pairs actuellement dans le système
     }
@@ -161,6 +167,7 @@ void *listening_on_auction_thread(void *args)
                 recv_code15(rec_message.ID, rec_message.NUMV);
                 break;
         }
+        free(message);
     }
 
     close(sock_udp_send);
@@ -206,21 +213,17 @@ void *listening_on_validations_thread(void *args)
 
 int main()
 {
-    generate_ed25519_key("public-key.pem", "private-key.pem"); //On génète une pair de clé publique/privée
-	pkey = convert_private_key_to_evp_pkey("private-key.pem") ; //Clé privée
-    pubkey = convert_public_key_to_evp_pkey("public-key.pem") ; //Clé publique
-    get_public_key_str(pubkey_str);
+    if(init_main(&pkey, &pubkey, pubkey_str, &self_ip))
+        return 1;
 
-    int server_tcp = init_tcp_server(0); // on le close dans son thread
+    int server_tcp = init_tcp_server(PORT_PERSO); // on le close dans son thread
     int sock_udp_send = socket(PF_INET6, SOCK_DGRAM, 0);
-    self_ip = init_self_ip(server_tcp);
-    // print_peerinfo(get_peer_info(0, self_ip.sin6_addr, self_ip.sin6_port, NULL)); // DEBUG affiche sa propre ip
+    // print_peerinfo(get_peer_info(id, self_ip.sin6_addr, self_ip.sin6_port, pubkey_str)); // DEBUG affiche sa propre ip /////////////////////
 
     pthread_t serv_tcp = init_server_tcp_thread(&server_tcp);
     join_auction(self_ip, &id, &nb_peer, &peer_list, &adresse_encheres, &port_encheres, pubkey_str, &enchere_list);
     pthread_t read_liaison = init_listening_on_liaison_thread();
     pthread_t read_consensus = init_listening_on_auction_thread();
-
     //gestion d'entrées d'utilisateur
     while(sig){
         char bufferInput[100];
@@ -229,14 +232,8 @@ int main()
         int res_input = parse_input(bufferInput);   //résultat du contenu du parser
         treat_parse(res_input, sock_udp_send, id, &cpt, &enchere_list, adresse_encheres, port_encheres);
     }
-    
-    //---------------DEBUG---------------//
-    // permet d'afficher quand on peut rejoindre le système d'enchères, puis affiche tous les pairs enregistrés toutes les 5 secondes
-    printf("c'est bon\n");
-    // tous les while(sig) ne sont pour le moment pas fonctionnel
-    // TODO : mettre en place un système qui met sig = 0, qui libère les ressources et arrête le programme
 
-    //---------------DEBUG---------------//
+    // TODO : mettre en place un système qui met sig = 0, qui libère les ressources et arrête le programme
     // TODO : gérer le signal SIGINT pour qu'il exécute le code suivant et faire en sorte que les threads se stoppent
     // TODO : SIGINT nous fait quitter toutes les listes
 
@@ -246,6 +243,7 @@ int main()
         pthread_join(read_liaison, NULL);
         pthread_join(read_consensus, NULL);
         free_list(peer_list);
+        free(INTERFACE_LOCALE);
         return 0;
 }
 

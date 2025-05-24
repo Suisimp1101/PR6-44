@@ -53,9 +53,8 @@ void print_peerinfo(struct peer_info info)
 {
     printf("-------------------------------\n");
     printf("ID : %i\n", info.ID);
-    struct sockaddr_in6 ip_to_print = get_sockaddr(info.IP, info.PORT);
     char *ip_address_buffer = malloc(sizeof(char) * INET6_ADDRSTRLEN);
-    inet_ntop(AF_INET6, &ip_to_print, ip_address_buffer, INET6_ADDRSTRLEN);
+    inet_ntop(AF_INET6, &info.IP, ip_address_buffer, INET6_ADDRSTRLEN);
     printf("IP : %s\n", ip_address_buffer);
     printf("PORT : %i\n", ntohs(info.PORT));
     free(ip_address_buffer);

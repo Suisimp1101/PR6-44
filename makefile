@@ -23,3 +23,4 @@ $(EXEC): $(OBJ)
 
 clean:
 	rm -f $(EXEC) $(SOURCES)/*.o
+	rm -f *.pem

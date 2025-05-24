@@ -1,4 +1,5 @@
 #include <arpa/inet.h>
+#include <ifaddrs.h>
 #include <net/if.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,8 +8,13 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <openssl/ssl.h>
+#include <openssl/evp.h>
 
+#include "key.h"
 #include "util.h"
+
+char *INTERFACE_LOCALE = NULL;
 
 /**
  * @returns le sockaddr_in6 d'une adresse (en struct in6_addr) et d'un port (déjà en format network)
@@ -155,16 +161,70 @@ struct sockaddr_in6 get_group_address_in6addr(struct in6_addr ADRESSE, int PORT)
 }
 
 /**
- * @returns le sockaddr_in6 récupéré à l'aide de getsockname et du socket donné en paramètre
+ * @returns un struct sockaddr_in6 de sa propre adresse ip
  */
-struct sockaddr_in6 init_self_ip(int sock)
+struct sockaddr_in6 *init_self_ip()
 {
-    struct sockaddr_in6 self_ip;
-    socklen_t self_ip_length = sizeof(self_ip);
-    memset(&self_ip, 0, self_ip_length);
-    if (getsockname(sock, (struct sockaddr *)&self_ip, &self_ip_length) < 0) // on récupère l'adresse
-        perror("init_self_ip:getsockname");
-    return self_ip;
+    struct ifaddrs *ifaddr, *current_addr;
+    char adresse[INET6_ADDRSTRLEN];
+
+    if(getifaddrs(&ifaddr))
+    {
+        perror("init_self_ip_ifaddrs:getifaddrs");
+        return NULL;
+    }
+
+    for(current_addr = ifaddr; current_addr != NULL; current_addr = current_addr->ifa_next)
+    {
+        if(current_addr != NULL && current_addr->ifa_addr->sa_family == AF_INET6)
+        {
+            struct sockaddr_in6 *actual_address = (struct sockaddr_in6 *) current_addr->ifa_addr;
+            if(inet_ntop(AF_INET6, &actual_address->sin6_addr, adresse, INET6_ADDRSTRLEN) < 0)
+                perror("init_self_ip:inet_ntop");
+            if(strncmp(adresse, "fe80", 4) != 0 && strcmp(adresse, "::1") != 0)
+            {
+                struct sockaddr_in6 *ret = malloc(sizeof(struct sockaddr_in6));
+                *ret = *actual_address;
+                freeifaddrs(ifaddr);
+                return ret;
+            }
+        }
+    }
+    freeifaddrs(ifaddr);
+    return NULL;
+}
+
+/**
+ * @returns une interface locale qui permet le multicast
+ */
+char *get_interface()
+{
+    struct ifaddrs *ifaddr, *current_addr;
+
+    if(getifaddrs(&ifaddr))
+    {
+        perror("init_self_ip_ifaddrs:getifaddrs");
+        return NULL;
+    }
+
+    for(current_addr = ifaddr; current_addr != NULL; current_addr = current_addr->ifa_next)
+    {
+        if(!current_addr->ifa_addr) 
+            continue;
+
+        if(current_addr->ifa_addr->sa_family == AF_INET6 && (current_addr->ifa_flags & IFF_MULTICAST) && !(current_addr->ifa_flags & IFF_LOOPBACK)) // TODO : pareil que le précédent
+        {
+            struct sockaddr_in6 *addr = (struct sockaddr_in6 *)current_addr->ifa_addr;
+            if(!IN6_IS_ADDR_LINKLOCAL(&addr->sin6_addr))
+            {
+                char *ret = strdup(current_addr->ifa_name);
+                freeifaddrs(ifaddr);
+                return ret;
+            }
+        }
+    }
+    freeifaddrs(ifaddr);
+    return NULL;
 }
 
 /**
@@ -209,11 +269,42 @@ char *get_public_key_str(char *buf)
         perror("fopen");
         return NULL;
     }
-    if (fgets(buf, 113, f) == NULL) {
+    if (fread(buf, 1, 113, f) < 113) {
         perror("get_public_key_str:fread");
         fclose(f);
         return NULL;
     }
     fclose(f);
     return buf;
+}
+
+/**
+ * Initialise les clés
+ */
+void init_keys(EVP_PKEY **pkey, EVP_PKEY **pubkey, char *pubkey_str)
+{
+    generate_ed25519_key("public-key.pem", "private-key.pem"); //On génète une pair de clé publique/privée
+	*pkey = convert_private_key_to_evp_pkey("private-key.pem") ; //Clé privée
+    *pubkey = convert_public_key_to_evp_pkey("public-key.pem") ; //Clé publique
+    get_public_key_str(pubkey_str);
+}
+
+/**
+ * Initialise les données nécessaires dans le programme
+ */
+int init_main(EVP_PKEY **pkey, EVP_PKEY **pubkey, char *pubkey_str, struct sockaddr_in6 *self_ip)
+{
+    SSL_library_init();
+    init_keys(pkey, pubkey, pubkey_str);
+    INTERFACE_LOCALE = get_interface();
+    struct sockaddr_in6 *ip = init_self_ip();
+    if(ip == NULL)
+    {
+        printf("Aucune adresse n'est utilisable");
+        return 1;
+    }
+    *self_ip = *ip;
+    self_ip->sin6_port = htons(PORT_PERSO);
+    free(ip);
+    return 0;
 }
