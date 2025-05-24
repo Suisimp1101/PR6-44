@@ -92,17 +92,26 @@ struct message get_code9(u_int16_t id, u_int32_t numv, u_int32_t prix)
  * si elle l'est, envoie un message de code 10  (accepte)
  * sinon envoie un message de code 15 (refuse)
  */
-void recv_code9(u_int16_t id, struct enchere_list *list, struct enchere enchere, int sock_udp_send, struct in6_addr adresse, u_int16_t port)
+void recv_code9(u_int16_t id, struct enchere_list *list, struct enchere enchere, int sock_udp_send, struct in6_addr adresse, u_int16_t port, volatile int consensus)
 {   
+    printf("-------------------------------\n");
+    printf("Proposition de surrenchère envoyée !\n");
+    printf("ID du surrenchérisseur: %i\n", enchere.ID);
+    printf("Numéro de l'enchère : %i\n", enchere.NUMV);
+    printf("Nouveau prix proposé: %i\n", enchere.PRIX);
+    printf("-------------------------------\n");
     if(enchere.ID_superviseur == id){       //vérifie si le réceptionneur est bien le superviseur de l'enchère
         struct enchere *enchere_s = search_enchere(list, enchere.NUMV);
         struct sockaddr_in6 adrsend = get_group_address_in6addr(adresse, port); 
-        if(enchere_s->PRIX < enchere.PRIX){     
+        if(consensus == 1){
+            struct message code14 = get_code14(enchere.ID, enchere.NUMV, enchere.PRIX);
+            send_message(sock_udp_send, code14, &adrsend);
+        }
+        else if(enchere_s->PRIX < enchere.PRIX){     
             printf("Surrenchère acceptée !");        //debug
             struct message code10 = get_code10(enchere.ID, enchere.NUMV, enchere.PRIX);
             send_message(sock_udp_send, code10, &adrsend);
         }else{
-            printf("Surrenchère refusée !");        //debug
             struct message code15 = get_code15(enchere.ID, enchere.NUMV, enchere.PRIX);
             send_message(sock_udp_send, code15, &adrsend);
         }
@@ -135,13 +144,29 @@ void recv_code10(struct enchere_list **list, struct enchere enchere)
 }
 
 /**
- * @returns le message de code 15 en fonction de l'id, numv et prix de la surrenchère refusée
+ * @returns le message de code 14 en fonction de l'id, numv et prix de la surrenchère refusée en cas de concurrence
+ */
+struct message get_code14(u_int16_t id, u_int32_t numv, u_int32_t prix)
+{
+    return get_message(14, id, 0, 0, NULL, NULL, NULL, 0, NULL, numv, prix, 0);
+}
+
+void recv_code14(u_int16_t id, u_int32_t numv)
+{
+    printf("-------------------------------\n");
+    printf("CODE 14\n");
+    printf("La surrenchère de l'identifiant %i pour la vente %i a été refusée\n", id, numv);
+    printf("Motif: en concurrence\n");
+    printf("-------------------------------\n");
+}
+
+/**
+ * @returns le message de code 15 en fonction de l'id, numv et prix de la surrenchère refusée en cas de prix trop bas
  */
 struct message get_code15(u_int16_t id, u_int32_t numv, u_int32_t prix)
 {
     return get_message(15, id, 0, 0, NULL, NULL, NULL, 0, NULL, numv, prix, 0);
 }
-
 
 /**
  * affiche un message informant le refus d'une surrenchère
