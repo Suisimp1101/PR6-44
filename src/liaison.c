@@ -142,11 +142,17 @@ struct peer_info_list *recv_peerinfo_list(SSL *ssl, u_int32_t nb)
 {
     struct peer_info_list *list = NULL;
     int size = sizeof_peerinfo() * nb;
+    int read = 0;
     char *buffer_of_list = malloc(size); // on alloue un buffer qui récupèrera les infos concaténées après le message
-    if(SSL_read(ssl, buffer_of_list, size) < size)
+    while(read < size)
     {
-        perror("recv_peerinfo_list:SSL_read");
-        return NULL;
+        int ret = SSL_read(ssl, buffer_of_list, size);
+        if(ret < 0)
+        {
+            perror("recv_peerinfo_list:SSL_read");
+            return NULL;
+        }
+        else read += ret;
     }
     list = concat_peer_info_list(list, buf_to_peerinfo_list(buffer_of_list, nb)); // on ajoute récupère tous les éléments de la liste (infos concaténées)
     free(buffer_of_list);

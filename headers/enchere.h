@@ -14,6 +14,7 @@ struct message get_code9(u_int16_t id, u_int32_t numv, u_int32_t prix);
 void recv_code9(u_int16_t id, struct enchere_list *list, struct enchere enchere, int sock_udp_send, struct in6_addr adresse, u_int16_t port, volatile int consensus);
 struct message get_code10(u_int16_t id, u_int32_t numv, u_int32_t prix);
 void recv_code10(struct enchere_list **list, struct enchere enchere);
+int send_code13(int sock_udp_send, u_int16_t id, struct in6_addr adr, int port);
 struct message get_code14(u_int16_t id, u_int32_t numv, u_int32_t prix);
 void recv_code14(u_int16_t id, u_int32_t numv);
 struct message get_code15(u_int16_t id, u_int32_t numv, u_int32_t prix);
