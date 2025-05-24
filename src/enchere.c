@@ -161,6 +161,27 @@ void recv_code14(u_int16_t id, u_int32_t numv)
 }
 
 /**
+ * envoie le message de code 13 (le pair veut quitter le système)
+ */
+int send_code13(int sock_udp_send, u_int16_t id, struct in6_addr adr, int port)
+{
+    struct sockaddr_in6 address = get_group_address_in6addr(adr, port);
+    struct message code13 = get_message(13, id, 0, 0, NULL, NULL, NULL, 0, NULL, 0, 0, 0);
+    return send_message(sock_udp_send, code13, &address);
+}
+
+/**
+ * Action à effectuer lorsqu'on reçoit le code 13 (supprimer le pair de la liste)
+ */
+void recv_code13(int sock_udp_send, u_int16_t id, struct peer_info_list **list)
+{
+    *list = remove_by_id(*list, id);
+    printf("-------------------------------\n");
+    printf("Le pair d'id %i a quitté l'enchère\n", id);
+    printf("-------------------------------\n");
+}
+
+/**
  * @returns le message de code 15 en fonction de l'id, numv et prix de la surrenchère refusée en cas de prix trop bas
  */
 struct message get_code15(u_int16_t id, u_int32_t numv, u_int32_t prix)

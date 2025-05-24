@@ -52,17 +52,20 @@ u_int16_t port_encheres;
 void *server_tcp_thread(void *args)
 {
     int sock_tcp_server = *((int *)args);
+    int ret = 0;
     while(sig)
     {
+        while(ret <= 0 && sig)
+            ret = read_select(sock_tcp_server, T4);
+        if(!sig) break;
+
         int sock_new_peer = accept(sock_tcp_server, NULL, NULL);
-        if(sock_new_peer < 0)
+        if(sock_new_peer < 0) 
         {
             perror("server_tcp_thread:accept");
+            ret = 0;
             continue;
         }
-
-        // TODO : Mettre en place le TLS (faire une fonction send_message et recv_message 
-        // pour le tls, et mettre en TLS à la place de TCP sur toutes les autres fonctions appelées ici)
 
         SSL_CTX *ctx;
         SSL *ssl = init_server_TLS(sock_new_peer, &ctx);
@@ -84,6 +87,7 @@ void *server_tcp_thread(void *args)
         free_TLS(sock_new_peer, ssl, ctx);
         peer_list = add_peer_info(peer_list, get_peer_info_from_msg(code5_6)); // on ajoute le nouveau pair dans notre liste (qu'on reçoive un code 5 ou 6)
         nb_peer++; // on augmente le nombre de pairs actuellement dans le système
+        ret = 0;
     }
     shutdown(sock_tcp_server, SHUT_RDWR);
     close(sock_tcp_server);
@@ -97,9 +101,13 @@ void *listening_on_liaison_thread(void *args)
 {
     int reading_sock = join_group(ADRESSE_LIAISON, PORT_LIAISON);
     int sock_udp_send = socket(PF_INET6, SOCK_DGRAM, 0);
+    int ret = 0;
 
     while(sig)
     {
+        while(ret <= 0 && sig)
+            ret = read_select(reading_sock, T4);
+        if(!sig) break;
         struct sockaddr_in6 new_peer;
         memset(&new_peer, 0, sizeof(new_peer));
         socklen_t new_peer_length = sizeof(new_peer);
@@ -108,6 +116,7 @@ void *listening_on_liaison_thread(void *args)
             continue;
         struct message code4 = get_message(4, id, 0, 0, NULL, NULL, &self_ip.sin6_addr, self_ip.sin6_port, NULL, 0, 0, 0);
         send_message(sock_udp_send, code4, &new_peer);
+        ret = 0;
     }
 
     close(sock_udp_send);
@@ -122,9 +131,14 @@ void *listening_on_auction_thread(void *args)
 {
     int reading_sock = join_group_in6addr(adresse_encheres, port_encheres);
     int sock_udp_send = socket(PF_INET6, SOCK_DGRAM, 0);
+    int ret = 0;
 
     while(sig)
     {
+        while(ret <= 0 && sig)
+            ret = read_select(reading_sock, T4);
+        if(!sig) break;
+
         struct sockaddr_in6 peer;
         memset(&peer, 0, sizeof(peer));
 
@@ -198,6 +212,7 @@ void *listening_on_auction_thread(void *args)
                 break;
         }
         free(message);
+        ret = 0;
     }
 
     close(sock_udp_send);
@@ -305,20 +320,22 @@ int main()
         show_commands();
         fgets(bufferInput, 100, stdin);
         int res_input = parse_input(bufferInput);   //résultat du contenu du parser
-        treat_parse(res_input, sock_udp_send, id, &cpt, &enchere_list, adresse_encheres, port_encheres);
+        treat_parse(res_input, sock_udp_send, id, &cpt, &enchere_list, adresse_encheres, port_encheres, &sig);
     }
 
+    printf("Vous quittez l'enchère.\n");
     // TODO : mettre en place un système qui met sig = 0, qui libère les ressources et arrête le programme
-    // TODO : gérer le signal SIGINT pour qu'il exécute le code suivant et faire en sorte que les threads se stoppent
-    // TODO : SIGINT nous fait quitter toutes les listes
+    // TODO : quitter nous fait quitter toutes les listes
 
-    //exit :
-        sig = 0;
-        pthread_join(serv_tcp, NULL);
-        pthread_join(read_liaison, NULL);
-        pthread_join(read_consensus, NULL);
-        free_list(peer_list);
-        free(INTERFACE_LOCALE);
-        return 0;
+    pthread_join(serv_tcp, NULL);
+    printf("SERVEUR TCP FERME CORRECTEMENT\n");
+    pthread_join(read_liaison, NULL);
+    printf("READ LIAISON FERME CORRECTEMENT\n");
+    pthread_join(read_consensus, NULL);
+    printf("SERVEUR ENCHERE FERME CORRECTEMENT\n");
+    free_list(peer_list);
+    free_enchere_list(enchere_list);
+    free(INTERFACE_LOCALE);
+    return 0;
 }
 

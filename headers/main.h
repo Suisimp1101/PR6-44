@@ -1,7 +1,9 @@
 #ifndef MAIN_H
 #define MAIN_H
 
+#define T1 5 // durée d'attente en seconde
 #define T3 10
+#define T4 2
 
 void *server_tcp_thread(void *args);
 void *listening_on_liaison_thread(void *args);

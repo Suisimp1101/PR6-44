@@ -273,6 +273,29 @@ struct peer_info *peerinfo_by_id(struct peer_info_list *list, u_int16_t id)
 }
 
 /**
+ * retire un élément de la liste en fonction de l'id
+ * @returns la nouvelle liste
+ */
+struct peer_info_list *remove_by_id(struct peer_info_list *list, u_int16_t id)
+{
+    if(list == NULL)
+        return NULL;
+    if(list->peer.ID == id)
+        return list->next;
+    struct peer_info_list *visiting_list = list;
+    while(visiting_list->next != NULL)
+    {
+        if(visiting_list->next->peer.ID == id)
+        {
+            visiting_list->next = visiting_list->next->next;
+            return list;
+        }
+        visiting_list = visiting_list->next;
+    }
+    return list;
+}
+
+/**
  * libère tout l'espace alloué par une liste
  */
 void free_list(struct peer_info_list *list)

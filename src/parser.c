@@ -26,7 +26,7 @@ int parse_input(char *buffer)   //lit les entrées dans le terminal
 
 }
 
-void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struct enchere_list **list, struct in6_addr adresse_enchere, u_int16_t port)
+void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struct enchere_list **list, struct in6_addr adresse_enchere, u_int16_t port, volatile int *sig)
 {
     u_int32_t prix;
     u_int32_t numv;
@@ -53,7 +53,7 @@ void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struc
         numv = ask_numv(*list);
         if((int)numv == -1){
             printf("retour en arrière\n");      //debug
-            treat_parse(2, sock_udp_send, id, cpt, list, adresse_enchere, port);
+            treat_parse(2, sock_udp_send, id, cpt, list, adresse_enchere, port, sig);
             break;
         }
         int bid = outbid(sock_udp_send, id, numv, prix, adresse_enchere, port);
@@ -62,8 +62,9 @@ void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struc
         }
         break;
 
-    case 3:         //TODO : quitter l'enchère (partie e)
-        //A compléter
+    case 3:
+        *sig = 0;
+        if(send_code13(sock_udp_send, id, adresse_enchere, port) < 0) perror("treat_parser:send_code13");
         break;
 
     case 4:         //afficher la liste des enchères

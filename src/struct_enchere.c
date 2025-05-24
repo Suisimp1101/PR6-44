@@ -312,11 +312,17 @@ struct enchere_list *recv_enchere_list(SSL *ssl, u_int32_t nb)
 {
     struct enchere_list *list = NULL;
     int size = sizeof_enchere() * nb;
+    int read = 0;
     char *buffer_of_list = malloc(size); // on alloue un buffer qui récupèrera les infos concaténées après le message
-    if(SSL_read(ssl, buffer_of_list, size) < size)
+    while(read < size)
     {
-        perror("recv_enchere_list:SSL_read");
-        return NULL;
+        int ret = SSL_read(ssl, buffer_of_list, size);
+        if(ret < 0)
+        {
+            perror("recv_enchere_list:SSL_read");
+            return NULL;
+        }
+        else read += ret;
     }
     list = concat_enchere_list(list, buf_to_enchere_list(buffer_of_list, nb)); // on ajoute récupère tous les éléments de la liste (infos concaténées)
     free(buffer_of_list);
