@@ -16,12 +16,50 @@
 #include <openssl/err.h>
 #include <openssl/ssl.h>
 #include <sys/types.h>
+#include <arpa/inet.h>
 
 /*
 sudo apt-get install libssl-dev
 */
 
 #include "key.h"
+#include "message.h"
+#include "peer_info.h"
+
+
+size_t evp_pkey_to_pem(EVP_PKEY *pkey, char *buffer) {
+    size_t pem_len = 0;
+	BIO *bio = BIO_new(BIO_s_mem());
+	if (!bio) {
+		perror("evp_pkey_to_pem_string:BIO_new");
+	}
+	if (PEM_write_bio_PUBKEY(bio, pkey) != 1) {
+		perror("evp_pkey_to_pem_string:PEM_write_bio_PUBKEY");
+		BIO_free(bio);
+	}
+	char *pem_data = NULL;
+	long len = BIO_get_mem_data(bio, &pem_data);
+	if (len < 0 || len > 113) {
+		perror("evp_pkey_to_pem_string:len");
+		BIO_free(bio);
+	}
+	memcpy(buffer, pem_data, len);
+	pem_len = (size_t)len;
+	BIO_free(bio);
+	return pem_len;
+}
+
+
+/**
+ * Signe le message message et envoie un message de validation de code 1
+ */
+void sign_send_message(EVP_PKEY *pkey, char *message, size_t lmess, int sock_udp_send , int id, struct sockaddr_in6 peer){
+	size_t slen;
+    unsigned char *signature;
+	sign(pkey, message, lmess, &signature, &slen);
+	struct message code1 = get_message(1, id, lmess, slen, message, (char *)signature, NULL, 0, NULL, 0, 0, 0);
+	send_message(sock_udp_send, code1, &peer);
+}
 
 /* convertit une clé privée donnée au format PEM 
  * en un objet EVP_PKEY */
@@ -43,8 +81,8 @@ EVP_PKEY *convert_private_key_to_evp_pkey(char *privkey) {
 	return pkey; 
 }
 
-EVP_PKEY *key_to_evp(char* key){
-	BIO *bio = BIO_new_mem_buf(key, -1);
+EVP_PKEY *key_to_evp(char* key, size_t len){
+	BIO *bio = BIO_new_mem_buf(key, (int)len);
 	EVP_PKEY *pubkey = PEM_read_bio_PUBKEY(bio, NULL, NULL, NULL);
 	BIO_free(bio);
 	return pubkey;
@@ -163,7 +201,6 @@ int sign(EVP_PKEY *pkey, char *msg, u_int8_t lmess, unsigned char **sig, size_t 
 
 	/* Succès */
 	ret = 1;
-	printf("message : %s\n", (unsigned char *)msg);
 	EVP_MD_CTX_free(mdctx);
 	return 1;
  
@@ -197,7 +234,7 @@ int verify(EVP_PKEY *pubkey, char *msg, u_int8_t lmess, char *sig, u_int8_t slen
 	}
 
 	if(1 == EVP_DigestVerify(mdctx, (unsigned char *)sig, slen, (unsigned char *)msg, lmess))
-		printf("signature ok\n");
+		printf("signature ok\n"); //TODO : Enlever
 	else {
 		printf("document corrompu\n");
 		return 0;
