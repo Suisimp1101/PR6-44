@@ -6,6 +6,7 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <openssl/ssl.h>
 
 #include "liaison.h"
 #include "util.h"
@@ -13,6 +14,7 @@
 #include "peer_info.h"
 #include "enchere.h"
 #include "struct_enchere.h"
+#include "tls_communication.h"
 
 #include "debug.h"
 
@@ -43,26 +45,28 @@ int join_auction(struct sockaddr_in6 self_ip, int *id, int *nb_peer, struct peer
             if(connect(client_tcp, (struct sockaddr *)&code4_ip, sizeof(code4_ip)) < 0)
                 perror("join_auction:connect");
 
-            struct message code5 = get_message(5, code4.ID+1, 0, 0, NULL, NULL, &(self_ip.sin6_addr), self_ip.sin6_port, public_key, 0, 0, 0);
-            send_message(client_tcp, code5, NULL);
+            SSL_CTX *ctx;
+            SSL *ssl = init_client_TLS(client_tcp, &ctx);
 
-            struct message code50_51 = recv_code50_51(client_tcp);
+            struct message code5 = get_message(5, code4.ID+1, 0, 0, NULL, NULL, &(self_ip.sin6_addr), self_ip.sin6_port, public_key, 0, 0, 0);
+            send_message_TLS(ssl, code5);
+
+            struct message code50_51 = recv_code50_51(ssl);
             if(code50_51.CODE == 50)
                 *id = code5.ID;
             else
                 *id = code50_51.ID;
 
-            struct message code7 = recv_message(client_tcp, 7, NULL, NULL);
-            *peer_list = recv_peerinfo_list(client_tcp, code7.NB);
+            struct message code7 = recv_message_TLS(ssl, 7);
+            *peer_list = recv_peerinfo_list(ssl, code7.NB);
             *nb_peer = code7.NB+1;
 
             *adr_encheres = code7.IP;
             *port_encheres = code7.PORT;
 
-            recv_code81(client_tcp, enchere_list);
+            recv_code81(ssl, enchere_list);
 
-            shutdown(client_tcp, SHUT_RDWR);
-            close(client_tcp);
+            free_TLS(client_tcp, ssl, ctx);
             return 1;
         }
     }
@@ -75,7 +79,7 @@ int join_auction(struct sockaddr_in6 self_ip, int *id, int *nb_peer, struct peer
 /**
  * @returns le message de code 50 ou 51 en fonction du code5 reçu (ce message est envoyé depuis le pair faisant parti du système)
  */
-struct message send_code50_51(struct message *code5, struct peer_info_list *peer_list, int id)
+struct message get_code50_51(struct message *code5, struct peer_info_list *peer_list, int id)
 {
     int code50_51 = 50;
     int code50_51_id = 0;
@@ -93,17 +97,17 @@ struct message send_code50_51(struct message *code5, struct peer_info_list *peer
  * 
  * @returns le message de code 50 ou 51 en fonction de ce que le serveur tcp nous envoie
  */
-struct message recv_code50_51(int sock_client)
+struct message recv_code50_51(SSL *ssl)
 {
     size_t size50 = sizeof_buffer(50);
     char *code50_51_buf = malloc(size50);
     memset(code50_51_buf, 0, size50);
 
-    recv(sock_client, code50_51_buf, size50, 0);
+    SSL_read(ssl, code50_51_buf, size50);
     struct message code50 = buf_to_message(code50_51_buf);
     if(code50.CODE == 50)
         return code50;
-    recv(sock_client, code50_51_buf+size50, sizeof(code50.ID), 0);
+    SSL_read(ssl, code50_51_buf+size50, sizeof(code50.ID));
     struct message code51 = buf_to_message(code50_51_buf);
     free(code50_51_buf);
     return code51;
@@ -114,7 +118,7 @@ struct message recv_code50_51(int sock_client)
  * 
  * @returns le nombre d'octets envoyés
  */
-int send_code7(int socket, u_int16_t id, struct in6_addr encheres_ip, u_int16_t encheres_port, u_int32_t nb, struct in6_addr q_ip, u_int16_t q_port, char *cle, struct peer_info_list *list)
+int send_code7(SSL *ssl, u_int16_t id, struct in6_addr encheres_ip, u_int16_t encheres_port, u_int32_t nb, struct in6_addr q_ip, u_int16_t q_port, char *cle, struct peer_info_list *list)
 {
     struct message msg = get_message(7, id, 0, 0, NULL, NULL, &encheres_ip, encheres_port, NULL, 0, 0, nb); // on initialise le message de code 7 (avec les ip et port de encheres)
     struct peer_info q = get_peer_info(id, q_ip, q_port, cle); // on récupère les infos de Q (à concaténer)
@@ -124,7 +128,7 @@ int send_code7(int socket, u_int16_t id, struct in6_addr encheres_ip, u_int16_t 
     int size = message_to_buf(msg, buffer); // on copie le message dans le buffer
     size += peerinfo_to_buf(q, buffer+size); // on copie Q dans le buffer
     size += peerinfo_list_to_buf(list, buffer+size); // on copie la liste dans le buffer
-    int sent = send(socket, buffer, size, 0); // on envoie le tout
+    int sent = SSL_write(ssl, buffer, size); // on envoie le tout
     free(buffer);
     return sent;
 }
@@ -134,16 +138,17 @@ int send_code7(int socket, u_int16_t id, struct in6_addr encheres_ip, u_int16_t 
  * 
  * @returns la liste d'info de pairs
  */
-struct peer_info_list *recv_peerinfo_list(int socket, u_int32_t nb)
+struct peer_info_list *recv_peerinfo_list(SSL *ssl, u_int32_t nb)
 {
     struct peer_info_list *list = NULL;
     int size = sizeof_peerinfo() * nb;
     char *buffer_of_list = malloc(size); // on alloue un buffer qui récupèrera les infos concaténées après le message
-    if(recv(socket, buffer_of_list, size, 0) < size)
+    if(SSL_read(ssl, buffer_of_list, size) < size)
     {
-        perror("recv_peerinfo_list:recv");
+        perror("recv_peerinfo_list:SSL_read");
         return NULL;
     }
     list = concat_peer_info_list(list, buf_to_peerinfo_list(buffer_of_list, nb)); // on ajoute récupère tous les éléments de la liste (infos concaténées)
+    free(buffer_of_list);
     return list;
 }

@@ -3,8 +3,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
+#include <openssl/ssl.h>
 
 #include "struct_enchere.h"
+
 
 /**
  * permet de récupérer un numv
@@ -304,16 +306,17 @@ struct enchere_list *concat_enchere_list(struct enchere_list *list1, struct ench
 /** 
  * @returns la liste d'encheres
  */
-struct enchere_list *recv_enchere_list(int socket, u_int32_t nb)
+struct enchere_list *recv_enchere_list(SSL *ssl, u_int32_t nb)
 {
     struct enchere_list *list = NULL;
     int size = sizeof_enchere() * nb;
     char *buffer_of_list = malloc(size); // on alloue un buffer qui récupèrera les infos concaténées après le message
-    if(recv(socket, buffer_of_list, size, 0) < size)
+    if(SSL_read(ssl, buffer_of_list, size) < size)
     {
-        perror("recv_enchere_list:recv");
+        perror("recv_enchere_list:SSL_read");
         return NULL;
     }
     list = concat_enchere_list(list, buf_to_enchere_list(buffer_of_list, nb)); // on ajoute récupère tous les éléments de la liste (infos concaténées)
+    free(buffer_of_list);
     return list;
 }
