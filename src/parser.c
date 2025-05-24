@@ -34,7 +34,7 @@ void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struc
     {
     case 1:         //Débuter une enchere   
         prix = ask_price();
-        if(prix == -1){
+        if((int)prix == -1){
             printf("retour en arrière\n");      //debug
             break;
         }
@@ -46,12 +46,12 @@ void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struc
 
     case 2:         //surrenchérir
         prix = ask_price();    
-        if(prix == -1){         //si l'utilsateur entre "retour"
+        if((int)prix == -1){         //si l'utilsateur entre "retour"
             printf("retour en arrière\n");      //debug
             break;
         }
         numv = ask_numv(*list);
-        if(numv == -1){
+        if((int)numv == -1){
             printf("retour en arrière\n");      //debug
             treat_parse(2, sock_udp_send, id, cpt, list, adresse_enchere, port);
             break;

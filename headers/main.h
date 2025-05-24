@@ -1,7 +1,7 @@
 #ifndef MAIN_H
 #define MAIN_H
 
-#define T3 30
+#define T3 10
 
 void *server_tcp_thread(void *args);
 void *listening_on_liaison_thread(void *args);

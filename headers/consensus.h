@@ -7,8 +7,8 @@
 
 #define T1 5
 
-int send_code2(int socket, u_int16_t id, char *message, u_int8_t lmess, size_t slen , unsigned char *signature, int nb_validations, struct peer_sign_list *list);
-int send_code20(int socket, u_int16_t id, char *message, size_t slen , unsigned char *signature, int nb_validations, struct peer_sign_list *list, int nb_v);
+int send_code2(int socket, u_int16_t id, char *message, u_int8_t lmess, size_t slen , unsigned char *signature, int nb_validations, struct peer_sign_list *list,struct in6_addr adresse_encheres,u_int16_t port_encheres);
+int send_code20(int socket, u_int16_t id, char *message, size_t slen , unsigned char *signature, int nb_validations, struct peer_sign_list *list, int nb_v,struct in6_addr adresse_encheres,u_int16_t port_encheres);
 int read_consensus(int reading_sock , struct peer_info_list *peer_list , char *message, size_t len);
 
 #endif

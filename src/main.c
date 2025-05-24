@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <openssl/evp.h>
 #include <stdatomic.h>
+#include <openssl/ssl.h>
 
 #include "main.h"
 #include "util.h"
@@ -134,9 +135,10 @@ void *listening_on_auction_thread(void *args)
         if (i==2){
             int valide = read_consensus(reading_sock, peer_list, message, len); //Considère qu'il est valide ou non
             if(valide==1){
-                struct message code2 = buf_to_message(message);
+                struct message code2 = buf_to_message(message); //TODO : Voir pourquoi le code vaut 0
                 struct message mess = buf_to_message(code2.MESS);
                 struct enchere *ench = search_enchere(enchere_list, mess.NUMV);
+                printf("code = %d\n",mess.CODE);
                 if(mess.CODE == 10){
                     atomic_store(&ench->STOP, 1);
                     pthread_join((*ench).thread, NULL);
@@ -148,19 +150,17 @@ void *listening_on_auction_thread(void *args)
                     args->numv = ench->NUMV;
                     args->prix = ench->PRIX;
                     args->stop = ench->STOP;
-                    args->idsuper = ench->ID; //TODO : Changer l'id pour avoir l'id du superviseur
+                    args->idsuper = ench->ID_superviseur; 
                     args->id = ench->ID;
-                    (*ench).thread = init_wait_T3_thread(args); //TODO : Changer ID pour IDSUPER
-                    //Changer la valeur du prix (voir après merge)
-                }else if(mess.CODE == 12){
+                    (*ench).thread = init_wait_T3_thread(args); 
+                    //TODO : Changer la valeur du prix
+                }else if(mess.CODE == 12){ //TODO : Ne fonctionne pas
                     printf("La vente %d est terminée : le gagnant est l'utilisateur %d à %d$\n",mess.NUMV,mess.ID,mess.PRIX);
+                    //TODO : Finir l'enchère
                 }
             } 
         }else if(i==10 || i==12 || i==13 || i==16 || i==18){
             sign_send_message(pkey,message,sizeof_buffer(msg.CODE),sock_udp_send,id,peer);
-        }else if(i==11){
-            struct message code11 = buf_to_message(message);
-            printf("La vente %d de l'utilisateur %d va bientôt terminer : le prix est à %d$\n",code11.NUMV,code11.ID,code11.PRIX);
         }
         struct message rec_message = buf_to_message(message);
         //TODO : prendre les codes 8, 9, 10, 11 avec un if cas par cas
@@ -182,6 +182,9 @@ void *listening_on_auction_thread(void *args)
                 ID_superviseur = get_ID_superviseur(enchere_list, rec_message.NUMV);
                 enchere = get_auction(rec_message.ID, ID_superviseur, rec_message.NUMV, rec_message.PRIX);
                 recv_code10(&enchere_list, enchere);
+                break;
+            case 11:
+                printf("La vente %d de l'utilisateur %d va bientôt terminer : le prix est à %d$\n",rec_message.NUMV,rec_message.ID,rec_message.PRIX);
                 break;
             case 15:    //cas: code 15
                 recv_code15(rec_message.ID, rec_message.NUMV);
@@ -225,7 +228,7 @@ void *listening_on_validations_thread(void *args)
     }
 
     sign(pkey, code1.MESS, code1.LMESS, &signature, &slen);
-    send_code2(sock_udp, id, code1.MESS, code1.LMESS, slen, signature, validations, list);
+    send_code2(sock_udp, id, code1.MESS, code1.LMESS, slen, signature, validations, list,adresse_encheres,port_encheres);
 
     close(sock_udp);
     free_sign_list(list);
@@ -272,7 +275,7 @@ void *wait_T3_thread(void *args){
 
 int main()
 {
-    if(init_main(&pkey, &pubkey, pubkey_str, &self_ip))
+    if(init_main(&pkey, &pubkey, pubkey_str, &self_ip, &len))
         return 1;
 
     int server_tcp = init_tcp_server(PORT_PERSO); // on le close dans son thread

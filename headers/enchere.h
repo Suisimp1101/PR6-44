@@ -6,8 +6,6 @@
 #include <openssl/ssl.h>
 #include "struct_enchere.h"
 
-#define T3 30 // durée d'attente avant de relancer / conclure l'enchère
-
 int start_auction(int sock_udp_send, u_int16_t id, u_int16_t *cpt, u_int32_t prix, struct enchere_list **list, struct in6_addr adresse, u_int16_t port);
 int outbid(int sock_udp_send, u_int16_t id, u_int32_t numv, u_int32_t prix, struct in6_addr adresse, u_int16_t port);
 struct message get_code8(struct enchere enchere);

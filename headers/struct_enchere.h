@@ -3,6 +3,7 @@
 
 #include <sys/types.h>
 #include <openssl/ssl.h>
+#include <stdatomic.h>
 
 struct enchere
 {
@@ -10,6 +11,8 @@ struct enchere
     u_int16_t ID_superviseur;   //identifiant du superviseur
     u_int32_t NUMV;         //numéro de vente
     u_int32_t PRIX;         //prix actuel
+    atomic_int STOP;        // signale l'arrêt du thread wait_T3_thread
+    pthread_t thread;       //thread wait_T3_thread
 };
 
 struct enchere_list

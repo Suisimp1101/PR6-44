@@ -6,6 +6,7 @@
 #include <openssl/ssl.h>
 
 #include "struct_enchere.h"
+#include "thread.h"
 
 
 /**
@@ -33,6 +34,7 @@ struct enchere get_auction(u_int16_t id, u_int16_t id_s, u_int32_t numv, u_int32
     enchere.ID_superviseur = id_s;
     enchere.NUMV = numv;
     enchere.PRIX = prix;
+    enchere.STOP = 0;
     return enchere;
 }
 

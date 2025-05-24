@@ -21,7 +21,7 @@ int read_select(int read_sock, int seconds);
 void show_commands();
 char *get_public_key_str(char *buf);
 
-void init_keys(EVP_PKEY **pkey, EVP_PKEY **pubkey, char *pubkey_str);
-int init_main(EVP_PKEY **pkey, EVP_PKEY **pubkey, char *pubkey_str, struct sockaddr_in6 *self_ip);
+void init_keys(EVP_PKEY **pkey, EVP_PKEY **pubkey, char *pubkey_str,size_t *len);
+int init_main(EVP_PKEY **pkey, EVP_PKEY **pubkey, char *pubkey_str, struct sockaddr_in6 *self_ip, size_t *len);
 
 #endif

@@ -12,7 +12,7 @@
 
 int max_send_size = 1400; //MTU Ã  1280
 
-int send_code2(int socket, u_int16_t id, char *message, u_int8_t lmess, size_t slen , unsigned char *signature, int nb_validations, struct peer_sign_list *list)
+int send_code2(int socket, u_int16_t id, char *message, u_int8_t lmess, size_t slen , unsigned char *signature, int nb_validations, struct peer_sign_list *list, struct in6_addr adresse_encheres,u_int16_t port_encheres)
 {
     struct message msg = get_message(2, id, lmess, slen, message, (char *)signature, NULL, 0, NULL, 0, 0, nb_validations);
     size_t length;
@@ -34,20 +34,21 @@ int send_code2(int socket, u_int16_t id, char *message, u_int8_t lmess, size_t s
         size += peersign_to_buf(q, buffer+size);
         tmplist = tmplist->next;
     }
-    int sent = send(socket, buffer, size, 0); // on envoie le tout
+    struct sockaddr_in6 adr = get_group_address_in6addr(adresse_encheres,port_encheres);
+    int sent = sendto(socket, buffer, size, 0, (struct sockaddr *)&adr, sizeof(struct sockaddr_in6)); // on envoie le tout
     if(nb_validations>3){
-        send_code20(socket, id ,message ,slen ,signature ,nb_validations ,tmplist , nb_validations_message);
+        send_code20(socket, id ,message ,slen ,signature ,nb_validations ,tmplist , nb_validations_message, adresse_encheres, port_encheres);
     }
     free_sign_list(tmplist);
     free(buffer);
     return sent;
 }
 
-int send_code20(int socket, u_int16_t id, char *message, size_t slen , unsigned char *signature, int nb_validations, struct peer_sign_list *list, int nb_v)
+int send_code20(int socket, u_int16_t id, char *message, size_t slen , unsigned char *signature, int nb_validations, struct peer_sign_list *list, int nb_v, struct in6_addr adresse_encheres, u_int16_t port_encheres)
 {
     size_t length = sizeof_buffer(20);
     int nb_validations_message = 0;
-    while(length+ sizeof_peersign() <= max_send_size && nb_validations_message<(nb_validations-nb_v)){
+    while((int)(length+ sizeof_peersign()) <= max_send_size && nb_validations_message<(nb_validations-nb_v)){
         nb_validations_message++;
         length = length  + sizeof_peersign();
     }
@@ -62,16 +63,17 @@ int send_code20(int socket, u_int16_t id, char *message, size_t slen , unsigned 
         size += peersign_to_buf(q, buffer+size);
         tmplist = tmplist -> next;
     }
-    int sent = send(socket, buffer, size, 0); // on envoie le tout
+    struct sockaddr_in6 adr = get_group_address_in6addr(adresse_encheres,port_encheres);
+    int sent = sendto(socket, buffer, size, 0, (struct sockaddr *)&adr, sizeof(struct sockaddr_in6)); // on envoie le tout
     if((nb_v+nb_validations_message)<nb_validations){
-        send_code20(socket, id ,message ,slen ,signature ,nb_validations ,tmplist , nb_v+nb_validations_message);
+        send_code20(socket, id ,message ,slen ,signature ,nb_validations ,tmplist , nb_v+nb_validations_message, adresse_encheres, port_encheres);
     }
     free(buffer);
     return sent;
 }
 
 int read_consensus(int reading_sock, struct peer_info_list *peer_list , char *message, size_t len){
-    int ret = read_select(reading_sock, T1); //Vérifier quoi mettre 
+    int ret = read_select(reading_sock, T1);
     if (ret == -1)
         perror("listening_on_validations_thread:select"); // en cas d'erreur on renvoie une demande
     else if (ret > 0){
@@ -97,8 +99,8 @@ int read_consensus(int reading_sock, struct peer_info_list *peer_list , char *me
                     }
                 }
             }
-            return tmp_nb == code2.NB;
         }
+        return tmp_nb == code2.NB;
     }
-    return 0;
+    return 1;
 }

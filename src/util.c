@@ -180,7 +180,7 @@ struct sockaddr_in6 *init_self_ip()
         if(current_addr != NULL && current_addr->ifa_addr->sa_family == AF_INET6)
         {
             struct sockaddr_in6 *actual_address = (struct sockaddr_in6 *) current_addr->ifa_addr;
-            if(inet_ntop(AF_INET6, &actual_address->sin6_addr, adresse, INET6_ADDRSTRLEN) < 0)
+            if(inet_ntop(AF_INET6, &actual_address->sin6_addr, adresse, INET6_ADDRSTRLEN) == NULL)
                 perror("init_self_ip:inet_ntop");
             if(strncmp(adresse, "fe80", 4) != 0 && strcmp(adresse, "::1") != 0)
             {
@@ -270,6 +270,7 @@ u_int8_t get_code_unknown_message(char *message, int reading_sock, struct sockad
     return *(u_int8_t *)message;
 }
 
+/** 
  * @returns une clé publique au format string (en fonction d'un fichier pem)
  */
 char *get_public_key_str(char *buf)
@@ -291,21 +292,21 @@ char *get_public_key_str(char *buf)
 /**
  * Initialise les clés
  */
-void init_keys(EVP_PKEY **pkey, EVP_PKEY **pubkey, char *pubkey_str)
+void init_keys(EVP_PKEY **pkey, EVP_PKEY **pubkey, char *pubkey_str, size_t *len)
 {
     generate_ed25519_key("public-key.pem", "private-key.pem"); //On génète une pair de clé publique/privée
 	*pkey = convert_private_key_to_evp_pkey("private-key.pem") ; //Clé privée
     *pubkey = convert_public_key_to_evp_pkey("public-key.pem") ; //Clé publique
-    get_public_key_str(pubkey_str);
+    *len = evp_pkey_to_pem(*pubkey, pubkey_str);
 }
 
 /**
  * Initialise les données nécessaires dans le programme
  */
-int init_main(EVP_PKEY **pkey, EVP_PKEY **pubkey, char *pubkey_str, struct sockaddr_in6 *self_ip)
+int init_main(EVP_PKEY **pkey, EVP_PKEY **pubkey, char *pubkey_str, struct sockaddr_in6 *self_ip, size_t *len)
 {
     SSL_library_init();
-    init_keys(pkey, pubkey, pubkey_str);
+    init_keys(pkey, pubkey, pubkey_str,len);
     INTERFACE_LOCALE = get_interface();
     struct sockaddr_in6 *ip = init_self_ip();
     if(ip == NULL)

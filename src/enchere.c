@@ -27,6 +27,16 @@ int start_auction(int sock_udp_send, u_int16_t id, u_int16_t *cpt, u_int32_t pri
     u_int32_t numv = get_numv(id, *cpt);
 
     struct enchere new_enchere = get_auction(id, id, numv, prix);
+    ThreadArgs* args = malloc(sizeof(ThreadArgs));
+    if (!args) {
+        perror("malloc");
+    }
+    args->numv = new_enchere.NUMV;
+    args->prix = new_enchere.PRIX;
+    args->stop = new_enchere.STOP;
+    args->idsuper = new_enchere.ID_superviseur; 
+    args->id = new_enchere.ID;
+    new_enchere.thread = init_wait_T3_thread(args); 
     struct message code8 = get_code8(new_enchere);
     *list = add_enchere(*list, new_enchere);
     printf("-------------------------------\n");
@@ -111,35 +121,17 @@ struct message get_code10(u_int16_t id, u_int32_t numv, u_int32_t prix)
 //TODO: code pour recv_code10 
 void recv_code10(struct enchere_list **list, struct enchere enchere)
 {
-    struct enchere enchere;
-    memset(&enchere, 0, sizeof(enchere));
-    enchere.ID = id;
-    enchere.NUMV = numv;
-    enchere.PRIX = prix;
-    enchere.STOP = 0;
     ThreadArgs* args = malloc(sizeof(ThreadArgs));
     if (!args) {
         perror("malloc");
     }
-    args->numv = numv;
-    args->prix = prix;
+    args->numv = enchere.NUMV;
+    args->prix = enchere.PRIX;
     args->stop = enchere.STOP;
-    args->idsuper = id; //TODO : Changer l'id pour avoir l'id du superviseur
-    args->id = id;
-    enchere.thread = init_wait_T3_thread(args); //TODO : Changer l'id pour avoir l'id du superviseur
+    args->idsuper = enchere.ID_superviseur; 
+    args->id = enchere.ID;
     //TODO: attendre le consensus (appel du thread -> va voir dans le groupe) puis exécuter la suite si le consensus est validé
     *list = update_enchere(*list, enchere); //TODO : On les replacera
-    return enchere;
-}
-
-/**
- * permet d'afficher les données d'une enchère
- */
-void print_enchere(struct enchere enchere){         //affiche l'enchère
-    printf("-------------------------------\n");
-    printf("La surrenchère de l'identifiant %i pour la vente %i a été acceptée !\n", enchere.ID, enchere.NUMV);
-    printf("Nouveau prix de l'enchère %i : %i\n", enchere.NUMV, enchere.PRIX);
-    printf("-------------------------------\n");
 }
 
 /**
