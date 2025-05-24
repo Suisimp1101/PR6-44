@@ -40,6 +40,7 @@ u_int16_t cpt = 0; // compteur d'enchères initiées
 struct sockaddr_in6 self_ip; // le sockaddr_in6 de notre server tcp (= adresse perso)
 
 volatile int sig = 1; // signale si le thread doit continuer de tourner
+volatile int consensus = 0; //indique si le superviseur est en phase de consensus(1) ou non(0)
 
 struct in6_addr adresse_encheres;
 u_int16_t port_encheres;
@@ -138,7 +139,6 @@ void *listening_on_auction_thread(void *args)
                 struct message code2 = buf_to_message(message); //TODO : Voir pourquoi le code vaut 0
                 struct message mess = buf_to_message(code2.MESS);
                 struct enchere *ench = search_enchere(enchere_list, mess.NUMV);
-                printf("code = %d\n",mess.CODE);
                 if(mess.CODE == 10){
                     atomic_store(&ench->STOP, 1);
                     pthread_join((*ench).thread, NULL);
@@ -175,17 +175,24 @@ void *listening_on_auction_thread(void *args)
             case 9:     //cas: code 9
                 ID_superviseur = get_ID_superviseur(enchere_list, rec_message.NUMV);
                 enchere = get_auction(rec_message.ID, ID_superviseur, rec_message.NUMV, rec_message.PRIX);
-                recv_code9(id, enchere_list, enchere, sock_udp_send, adresse_encheres, port_encheres);
+                recv_code9(id, enchere_list, enchere, sock_udp_send, adresse_encheres, port_encheres, consensus);
                 break;
             
             case 10:    //cas: code 10
+                //TODO : déplacer dans le consensus en bas
                 ID_superviseur = get_ID_superviseur(enchere_list, rec_message.NUMV);
                 enchere = get_auction(rec_message.ID, ID_superviseur, rec_message.NUMV, rec_message.PRIX);
                 recv_code10(&enchere_list, enchere);
                 break;
-            case 11:
+
+            case 11:    //cas: code 11
                 printf("La vente %d de l'utilisateur %d va bientôt terminer : le prix est à %d$\n",rec_message.NUMV,rec_message.ID,rec_message.PRIX);
                 break;
+
+            case 14:    //cas: code 14
+                recv_code14(rec_message.ID, rec_message.NUMV);
+                break;
+
             case 15:    //cas: code 15
                 recv_code15(rec_message.ID, rec_message.NUMV);
                 break;
@@ -200,6 +207,7 @@ void *listening_on_auction_thread(void *args)
 
 void *listening_on_validations_thread(void *args)
 {
+    consensus = 1;
     int sock_udp = *((int *)args); 
     int validations = 0;
     struct peer_sign_list *list = NULL;
@@ -208,15 +216,19 @@ void *listening_on_validations_thread(void *args)
     int i = 0;
     struct message code1;
     memset(&code1, 0, sizeof(code1));
-    while(i<nb_peer-1){
+    while(i<nb_peer){
         int ret = read_select(sock_udp, T1);
         if (ret == -1)
             perror("listening_on_validations_thread:select"); // en cas d'erreur on renvoie une demande
         else if (ret > 0)
         {
             code1 = recv_message(sock_udp, 1, NULL, NULL); //TODO : étape F
-            if(code1.CODE != 1 || code1.ID == id)
+            if(code1.CODE != 1 )
                 continue; 
+            if(code1.ID == id){
+                i++;
+                continue;
+            }
             struct peer_info *peer = peerinfo_by_id(peer_list, code1.ID);
             if(verify(key_to_evp(peer->CLE,len), code1.MESS, code1.LMESS, code1.SIG, code1.LSIG)==1){
                 struct peer_sign info = get_peer_sign_from_msg(code1);
@@ -230,6 +242,7 @@ void *listening_on_validations_thread(void *args)
     sign(pkey, code1.MESS, code1.LMESS, &signature, &slen);
     send_code2(sock_udp, id, code1.MESS, code1.LMESS, slen, signature, validations, list,adresse_encheres,port_encheres);
 
+    consensus = 0;
     close(sock_udp);
     free_sign_list(list);
     return NULL;
