@@ -1,7 +1,7 @@
 CC = gcc
 HEADERS = ./headers
 SOURCES = src
-CFLAGS = -Wall -lcrypto -lssl -pthread -I $(HEADERS)
+CFLAGS = -Wall -Wextra -g -lcrypto -lssl -pthread -I $(HEADERS)
 EXEC = AP2P
 
 SRC_FILES := $(wildcard $(SOURCES)/*.c)

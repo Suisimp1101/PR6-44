@@ -1,9 +1,11 @@
 #include <arpa/inet.h>
 #include <pthread.h>
 #include <sys/socket.h>
+#include <stdatomic.h>
 
 #include "main.h"
 #include "thread.h"
+
 
 /**
  * Initialise le thread server_tcp_thread
@@ -46,5 +48,16 @@ pthread_t init_listening_on_validations_thread(int *sock)
 {
     pthread_t thread;
     pthread_create(&thread, NULL, listening_on_validations_thread, sock);
+    return thread;
+}
+
+/**
+ * Initialise le thread wait_T3_thread
+ * @returns le thread
+ */
+pthread_t init_wait_T3_thread(ThreadArgs* args)
+{
+    pthread_t thread;
+    pthread_create(&thread, NULL, wait_T3_thread, args); 
     return thread;
 }

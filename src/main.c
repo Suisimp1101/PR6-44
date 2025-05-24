@@ -6,7 +6,8 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
-#include <openssl/ssl.h>
+#include <openssl/evp.h>
+#include <stdatomic.h>
 
 #include "main.h"
 #include "util.h"
@@ -30,6 +31,7 @@ int nb_peer = 1;            // nombre de pairs dans le groupe d'enchères
 EVP_PKEY *pkey = NULL;          // clé privée
 EVP_PKEY *pubkey = NULL;        // clé publique
 char pubkey_str[113];
+size_t len = 0;
 struct peer_info_list *peer_list = NULL;    // liste des infos des autres pairs dans l'enchère (on l'initialise vide)
 struct enchere_list *enchere_list = NULL;   // liste des enchères en cours dans le système
 u_int16_t cpt = 0; // compteur d'enchères initiées
@@ -118,29 +120,47 @@ void *listening_on_auction_thread(void *args)
 {
     int reading_sock = join_group_in6addr(adresse_encheres, port_encheres);
     int sock_udp_send = socket(PF_INET6, SOCK_DGRAM, 0);
-    size_t slen;
-    unsigned char *signature;
 
     while(sig)
     {
         struct sockaddr_in6 peer;
         memset(&peer, 0, sizeof(peer));
 
-        char *message = malloc(1);
-        ssize_t n = recv(reading_sock, message, 1, 0);
-        if (n < 0) { perror("recv"); break; }
-        u_int8_t i = *(u_int8_t *)message; //TODO : A verifier
-        message = realloc(message, sizeof_buffer(i));
-        n = recv(reading_sock, message+1, sizeof_buffer(i)-1, 0);
-        if (n < 0) { perror("recv"); break; }
+        char *message = malloc(get_max_size());
+        memset(message, 0, get_max_size());
+        u_int8_t i = get_code_unknown_message(message,reading_sock, &peer);
+        struct message msg = buf_to_message(message);
 
         if (i==2){
-            int valide = read_consensus(reading_sock , peer_list , message); //Considère qu'il est valide ou non
+            int valide = read_consensus(reading_sock, peer_list, message, len); //Considère qu'il est valide ou non
+            if(valide==1){
+                struct message code2 = buf_to_message(message);
+                struct message mess = buf_to_message(code2.MESS);
+                struct enchere *ench = search_enchere(enchere_list, mess.NUMV);
+                if(mess.CODE == 10){
+                    atomic_store(&ench->STOP, 1);
+                    pthread_join((*ench).thread, NULL);
+                    atomic_store(&ench->STOP, 0);
+                    ThreadArgs* args = malloc(sizeof(ThreadArgs));
+                    if (!args) {
+                        perror("malloc");
+                    }
+                    args->numv = ench->NUMV;
+                    args->prix = ench->PRIX;
+                    args->stop = ench->STOP;
+                    args->idsuper = ench->ID; //TODO : Changer l'id pour avoir l'id du superviseur
+                    args->id = ench->ID;
+                    (*ench).thread = init_wait_T3_thread(args); //TODO : Changer ID pour IDSUPER
+                    //Changer la valeur du prix (voir après merge)
+                }else if(mess.CODE == 12){
+                    printf("La vente %d est terminée : le gagnant est l'utilisateur %d à %d$\n",mess.NUMV,mess.ID,mess.PRIX);
+                }
+            } 
         }else if(i==10 || i==12 || i==13 || i==16 || i==18){
-            u_int8_t lmess = sizeof(message); 
-            sign(pkey, message, strlen(message), &signature, &slen);
-            struct message code1 = get_message(1, id, lmess, slen, message, (char *)signature, &self_ip.sin6_addr, self_ip.sin6_port, NULL, 0, 0, 0);
-            send_message(sock_udp_send, code1, &peer);
+            sign_send_message(pkey,message,sizeof_buffer(msg.CODE),sock_udp_send,id,peer);
+        }else if(i==11){
+            struct message code11 = buf_to_message(message);
+            printf("La vente %d de l'utilisateur %d va bientôt terminer : le prix est à %d$\n",code11.NUMV,code11.ID,code11.PRIX);
         }
         struct message rec_message = buf_to_message(message);
         //TODO : prendre les codes 8, 9, 10, 11 avec un if cas par cas
@@ -173,19 +193,18 @@ void *listening_on_auction_thread(void *args)
     close(sock_udp_send);
     close(reading_sock);
     return NULL;
-
-    //Free mallocs etc
 }
 
 void *listening_on_validations_thread(void *args)
 {
     int sock_udp = *((int *)args); 
     int validations = 0;
-    struct peer_sign_list *list;
-    size_t slen;
-    unsigned char *signature;
+    struct peer_sign_list *list = NULL;
+    size_t slen = 0;
+    unsigned char *signature = NULL;
     int i = 0;
     struct message code1;
+    memset(&code1, 0, sizeof(code1));
     while(i<nb_peer-1){
         int ret = read_select(sock_udp, T1);
         if (ret == -1)
@@ -195,7 +214,8 @@ void *listening_on_validations_thread(void *args)
             code1 = recv_message(sock_udp, 1, NULL, NULL); //TODO : étape F
             if(code1.CODE != 1 || code1.ID == id)
                 continue; 
-            if(verify(key_to_evp(code1.CLE), code1.MESS, code1.LMESS, code1.SIG, code1.LSIG)==1){
+            struct peer_info *peer = peerinfo_by_id(peer_list, code1.ID);
+            if(verify(key_to_evp(peer->CLE,len), code1.MESS, code1.LMESS, code1.SIG, code1.LSIG)==1){
                 struct peer_sign info = get_peer_sign_from_msg(code1);
                 list = add_peer_sign(list, info);
                 validations++;
@@ -204,10 +224,49 @@ void *listening_on_validations_thread(void *args)
         i++;
     }
 
-    sign(pkey, code1.MESS, strlen(code1.MESS), &signature, &slen);
-    send_code2(sock_udp, id, code1.MESS, slen, signature, self_ip, validations, list);
+    sign(pkey, code1.MESS, code1.LMESS, &signature, &slen);
+    send_code2(sock_udp, id, code1.MESS, code1.LMESS, slen, signature, validations, list);
 
     close(sock_udp);
+    free_sign_list(list);
+    return NULL;
+}
+
+void *wait_T3_thread(void *args){
+    ThreadArgs* arguments = (ThreadArgs*)args;
+    int sock = socket(PF_INET6, SOCK_DGRAM, 0);
+    u_int32_t numv = arguments->numv;
+    u_int32_t prix = arguments->prix;
+    atomic_int stop = arguments->stop;
+    u_int16_t idgagnant = arguments->id;
+    u_int16_t idsuper = arguments->idsuper;
+    for(int i=0; i < T3 ; i++){
+        if(atomic_load(&stop)) {
+            close(sock);
+            return NULL;
+        }
+        sleep(1);
+    }
+    struct message code11 = get_message(11,idsuper,0,0,NULL,NULL,NULL,0,0,numv,prix,0); //TODO : à vérifier
+    struct sockaddr_in6 tmp = get_group_address_in6addr(adresse_encheres,port_encheres);
+    int sent = send_message(sock, code11, &tmp); // on envoie le tout
+    if(sent<0){
+        close(sock);
+        perror("wait_T3_thread:send");
+    }
+    for(int i=0; i < T3 ; i++){
+        if(atomic_load(&stop)) {
+            close(sock);
+            return NULL;
+        }
+        sleep(1);
+    }
+    struct message code12 = get_message(12,idgagnant,0,0,NULL,NULL,NULL,0,0,numv,prix,0);
+    pthread_t read_validations = init_listening_on_validations_thread(&sock);
+    sent = send_message(sock, code12, &tmp); // on envoie le tout
+
+    pthread_join(read_validations, NULL);
+    close(sock);
     return NULL;
 }
 

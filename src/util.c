@@ -13,6 +13,7 @@
 
 #include "key.h"
 #include "util.h"
+#include "message.h"
 
 char *INTERFACE_LOCALE = NULL;
 
@@ -260,6 +261,15 @@ void show_commands(){
 }
 
 /**
+ * @returns le code du message reçu et met le message dans le buffer
+ */
+u_int8_t get_code_unknown_message(char *message, int reading_sock, struct sockaddr_in6 *sender){
+    socklen_t addr_size = sizeof(struct sockaddr_in6);
+    ssize_t n = recvfrom(reading_sock, message, get_max_size(), 0, (struct sockaddr *)sender, &addr_size);
+    if (n < 0) { perror("recv"); }
+    return *(u_int8_t *)message;
+}
+
  * @returns une clé publique au format string (en fonction d'un fichier pem)
  */
 char *get_public_key_str(char *buf)

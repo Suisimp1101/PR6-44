@@ -18,7 +18,12 @@ void print_message(struct message msg)
         printf("ID : %i\n", msg.ID);
 
     if(msg.CODE == 1 || msg.CODE == 2)
-        printf("LMESS : %i\nMESS : %s\nLSIG : %i\nSIG : %s\n", msg.LMESS, msg.MESS, msg.LSIG, msg.SIG);
+    {
+        printf("LMESS : %i\nLSIG : %i\n", msg.LMESS, msg.LSIG);
+        printf("MESS : \n"); 
+        print_message(buf_to_message(msg.MESS));
+        printf("FIN MESS\n");
+    }
 
     if(msg.CODE > 3 && msg.CODE < 8)
     {

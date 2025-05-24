@@ -22,6 +22,7 @@ struct message
 
 struct message get_message(u_int8_t code, u_int16_t id, u_int8_t lmess, u_int8_t lsig, char *mess, char *sig, struct in6_addr *ip, u_int16_t port, char *cle, u_int32_t numv, u_int32_t prix, u_int16_t nb);
 size_t sizeof_buffer(u_int8_t code);
+size_t get_max_size();
 int message_to_buf(struct message, char *buffer);
 struct message buf_to_message(char *buffer);
 int send_message(int socket, struct message msg, struct sockaddr_in6 *address);

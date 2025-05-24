@@ -12,9 +12,9 @@
 
 int max_send_size = 1400; //MTU Ã  1280
 
-int send_code2(int socket, u_int16_t id, char *message, size_t slen , unsigned char *signature, struct sockaddr_in6 self_ip, int nb_validations, struct peer_sign_list *list)
+int send_code2(int socket, u_int16_t id, char *message, u_int8_t lmess, size_t slen , unsigned char *signature, int nb_validations, struct peer_sign_list *list)
 {
-    struct message msg = get_message(2, id, strlen(message), slen, message, (char *)signature, &self_ip.sin6_addr, self_ip.sin6_port, NULL, 0, 0, nb_validations);
+    struct message msg = get_message(2, id, lmess, slen, message, (char *)signature, NULL, 0, NULL, 0, 0, nb_validations);
     size_t length;
     int nb_validations_message;
     if (nb_validations>3){
@@ -22,7 +22,7 @@ int send_code2(int socket, u_int16_t id, char *message, size_t slen , unsigned c
         length = sizeof_buffer(2)  + sizeof_peersign()*3;
     }else{
         nb_validations_message = nb_validations;
-        length = sizeof_buffer(2)  + sizeof_peersign()*(nb_validations);
+        length = sizeof_buffer(2)  + sizeof_peersign()*nb_validations;
     }
     char *buffer = malloc(length);
     memset(buffer, 0, length);
@@ -30,19 +30,20 @@ int send_code2(int socket, u_int16_t id, char *message, size_t slen , unsigned c
     struct peer_sign_list *tmplist = list;
     for(int i=0;i<3;i++){
         if (tmplist == NULL){break;}
-        struct peer_sign q = tmplist -> peer;
+        struct peer_sign q = tmplist->peer;
         size += peersign_to_buf(q, buffer+size);
-        tmplist = tmplist -> next;
+        tmplist = tmplist->next;
     }
     int sent = send(socket, buffer, size, 0); // on envoie le tout
     if(nb_validations>3){
-        send_code20(socket, id ,message ,slen ,signature ,self_ip ,nb_validations ,tmplist , nb_validations_message);
+        send_code20(socket, id ,message ,slen ,signature ,nb_validations ,tmplist , nb_validations_message);
     }
+    free_sign_list(tmplist);
     free(buffer);
     return sent;
 }
 
-int send_code20(int socket, u_int16_t id, char *message, size_t slen , unsigned char *signature, struct sockaddr_in6 self_ip, int nb_validations, struct peer_sign_list *list, int nb_v)
+int send_code20(int socket, u_int16_t id, char *message, size_t slen , unsigned char *signature, int nb_validations, struct peer_sign_list *list, int nb_v)
 {
     size_t length = sizeof_buffer(20);
     int nb_validations_message = 0;
@@ -50,7 +51,7 @@ int send_code20(int socket, u_int16_t id, char *message, size_t slen , unsigned 
         nb_validations_message++;
         length = length  + sizeof_peersign();
     }
-    struct message msg = get_message(20, id, 0, 0, NULL, NULL, &self_ip.sin6_addr, self_ip.sin6_port, NULL, 0, 0, nb_validations_message);
+    struct message msg = get_message(20, id, 0, 0, NULL, NULL, NULL, 0, NULL, 0, 0, nb_validations_message);
     char *buffer = malloc(length);
     memset(buffer, 0, length);
     int size = message_to_buf(msg, buffer); // on copie le message dans le buffer
@@ -63,13 +64,13 @@ int send_code20(int socket, u_int16_t id, char *message, size_t slen , unsigned 
     }
     int sent = send(socket, buffer, size, 0); // on envoie le tout
     if((nb_v+nb_validations_message)<nb_validations){
-        send_code20(socket, id ,message ,slen ,signature ,self_ip ,nb_validations ,tmplist , nb_v+nb_validations_message);
+        send_code20(socket, id ,message ,slen ,signature ,nb_validations ,tmplist , nb_v+nb_validations_message);
     }
     free(buffer);
     return sent;
 }
 
-int read_consensus(int reading_sock, struct peer_info_list *peer_list , char *message){
+int read_consensus(int reading_sock, struct peer_info_list *peer_list , char *message, size_t len){
     int ret = read_select(reading_sock, T1); //Vérifier quoi mettre 
     if (ret == -1)
         perror("listening_on_validations_thread:select"); // en cas d'erreur on renvoie une demande
@@ -91,7 +92,7 @@ int read_consensus(int reading_sock, struct peer_info_list *peer_list , char *me
                     }
                     struct peer_sign peer = buf_to_peersign(buffer);
                     struct peer_info *search = peerinfo_by_id(peer_list, peer.ID);
-                    if(verify(key_to_evp(search->CLE), message, strlen(message), (char *)peer.SIGNATURE, peer.SLEN)==1){
+                    if(verify(key_to_evp(search->CLE, len), message, strlen(message), (char *)peer.SIGNATURE, peer.SLEN)==1){
                         tmp_nb++;
                     }
                 }

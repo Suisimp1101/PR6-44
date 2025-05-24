@@ -33,7 +33,7 @@ struct peer_sign get_peer_sign_from_msg(struct message msg)
     struct peer_sign signature;
     memset(&signature, 0, sizeof(signature));
     signature.ID = msg.ID;
-    signature.SLEN = msg.LMESS;
+    signature.SLEN = msg.LSIG;
     signature.SIGNATURE = (unsigned char *)msg.SIG;
     return signature;
 }
@@ -62,8 +62,8 @@ int peersign_to_buf(struct peer_sign signature, char *buffer)
     memcpy(buffer+index, &(signature.SLEN), sizeof(signature.SLEN));
     index += sizeof(signature.SLEN);
 
-    memcpy(buffer+index, &(signature.SIGNATURE), sizeof(signature.SIGNATURE));
-    index += sizeof(signature.SIGNATURE);
+    memcpy(buffer+index, signature.SIGNATURE, signature.SLEN);
+    index += signature.SLEN;
 
     return index;
 }

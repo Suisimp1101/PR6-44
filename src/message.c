@@ -69,7 +69,7 @@ size_t sizeof_buffer(u_int8_t code)
         size += sizeof(msg.ID);
 
     if(code == 1 || code == 2) 
-        size += sizeof(msg.LMESS) + sizeof(msg.MESS) + sizeof(msg.LSIG) + sizeof(msg.SIG);
+        size += sizeof(msg.LMESS) + sizeof(msg.LSIG) + 255*2; // 255 est la taille max d'un mess et d'un sig
 
     if(code > 3 && code < 8) 
         size += sizeof(msg.IP) + sizeof(msg.PORT);
@@ -88,6 +88,17 @@ size_t sizeof_buffer(u_int8_t code)
         size += sizeof(msg.NB);
 
     return size;
+}
+
+/**
+ * @returns la taille max possible d'un struct message si tous les champs sont remplis (cas impossible)
+ */
+size_t get_max_size()
+{
+    struct message msg;
+    return sizeof(msg.CODE) + sizeof(msg.ID) + sizeof(msg.LMESS) + 255 + 
+    sizeof(msg.LSIG) + 255 + sizeof(msg.IP) + sizeof(msg.PORT) + sizeof(msg.CLE) +
+    sizeof(msg.NUMV) + sizeof(msg.PRIX) + sizeof(msg.PORT);
 }
 
 /**
@@ -114,20 +125,14 @@ int message_to_buf(struct message msg, char *buffer)
         memcpy(buffer+index, &(msg.LMESS), sizeof(msg.LMESS)); // copie de lmess
         index += sizeof(msg.LMESS);
 
-        memcpy(buffer+index, msg.MESS, strlen(msg.MESS)); // copie de mess
-        index += strlen(msg.MESS);
-
-        buffer[index] = 0;
-        index += 1;
+        memcpy(buffer+index, msg.MESS, msg.LMESS); // copie de mess
+        index += msg.LMESS;
 
         memcpy(buffer+index, &(msg.LSIG), sizeof(msg.LSIG)); // copie de lsig
         index += sizeof(msg.LSIG);
 
         memcpy(buffer+index, msg.SIG, msg.LSIG); // copie de sig
         index += msg.LSIG;
-
-        buffer[index] = 0;
-        index += 1;
     }
 
     if(msg.CODE > 3 && msg.CODE < 8)
@@ -196,18 +201,18 @@ struct message buf_to_message(char *buffer)
         memcpy(&(msg.LMESS), buffer+index, sizeof(msg.LMESS));
         index += sizeof(msg.LMESS);
 
+        msg.MESS = malloc(msg.LMESS);
+        memset(msg.MESS, 0, msg.LMESS);
         memcpy(msg.MESS, buffer+index, msg.LMESS);
         index += msg.LMESS;
-
-        index += 1;
 
         memcpy(&(msg.LSIG), buffer+index, sizeof(msg.LSIG));
         index += sizeof(msg.LSIG);
 
+        msg.SIG = malloc(msg.LSIG);
+        memset(msg.SIG, 0, msg.LSIG);
         memcpy(msg.SIG, buffer+index, msg.LSIG);
         index += msg.LSIG;
-
-        index += 1;
     }
 
     if(msg.CODE > 3 && msg.CODE < 8)
