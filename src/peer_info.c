@@ -289,7 +289,9 @@ struct peer_info_list *remove_by_id(struct peer_info_list *list, u_int16_t id)
     {
         if(visiting_list->next->peer.ID == id)
         {
+            struct peer_info_list *tmp = visiting_list->next;
             visiting_list->next = visiting_list->next->next;
+            free(tmp);
             return list;
         }
         visiting_list = visiting_list->next;
