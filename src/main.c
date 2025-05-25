@@ -212,7 +212,6 @@ void *listening_on_auction_thread(void *args)
             pthread_mutex_lock(&lock1);
             sign_send_message(pkey,message,sizeof_buffer(msg.CODE),sock_udp_send,id,peer);
         }
-        //TODO : prendre les codes 8, 9, 10, 11 avec un if cas par cas
         u_int16_t ID_superviseur;
         struct enchere enchere;
         switch(msg.CODE){
@@ -283,8 +282,8 @@ void *listening_on_validations_thread(void *args)
             perror("listening_on_validations_thread:select"); // en cas d'erreur on renvoie une demande
         else if (ret > 0)
         {
-            code1 = recv_message(sock_udp, 1, NULL, NULL); //TODO : étape F
-            if(code1.CODE == 9 ){       //TODO : vérifier si ça marche
+            code1 = recv_message(sock_udp, 1, NULL, NULL); 
+            if(code1.CODE == 9 ){  
                 struct sockaddr_in6 adrsend = get_group_address_in6addr(adresse_encheres, port_encheres);
                 struct message code14 = get_code14(code1.ID, code1.NUMV, code1.PRIX);
                 send_message(sock_udp, code14, &adrsend);

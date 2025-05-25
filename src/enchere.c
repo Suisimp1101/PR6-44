@@ -85,15 +85,17 @@ int select_code10(int sock_udp_send, struct enchere_list **list, u_int16_t id, u
                 sign_send_message(pkey, buf_of_msg, sizeof_buffer(code), sock_udp_send,id,peer);
                 free(buf_of_msg);
                 return 1;
+            }else if(code == 14 || code == 15)
+            {
+                free(buf_of_msg);
+                return -2;
             }
             free(buf_of_msg);
         }
     }
-    // TODO : h) superviseur absent
-    u_int16_t id_superviseur = get_ID_superviseur(list, numv);
+    u_int16_t id_superviseur = get_ID_superviseur(*list, numv);
     struct message code16 = get_code16(id_superviseur, numv);
     send_message(sock_udp_send, code16, &adrsend);
-    //TODO : faire un consensus pour le code 16 et trouver COMMENT COMPARER ID DE P ET ID DE Q QUAND ON A UNIQUEMENT LES MESSAGES SACHANT QUE ID = ID DU SUPERVISEUR
 
     return 0;
 }
@@ -130,7 +132,6 @@ struct message get_code9(u_int16_t id, u_int32_t numv, u_int32_t prix)
  */
 void recv_code9(u_int16_t id, struct enchere_list *list, struct enchere enchere, int sock_udp_send, struct in6_addr adresse, u_int16_t port, volatile int consensus)
 {   
-    printf("recv\n");
     printf("-------------------------------\n");
     printf("Proposition de surrenchère envoyée !\n");
     printf("ID du surrenchérisseur: %i\n", enchere.ID);
@@ -163,7 +164,6 @@ struct message get_code10(u_int16_t id, u_int32_t numv, u_int32_t prix)
 }
 
 
-//TODO: code pour recv_code10 
 void recv_code10(struct enchere_list **list, struct enchere enchere)
 {
     ThreadArgs* args = malloc(sizeof(ThreadArgs));
@@ -175,8 +175,7 @@ void recv_code10(struct enchere_list **list, struct enchere enchere)
     args->stop = enchere.STOP;
     args->idsuper = enchere.ID_superviseur; 
     args->id = enchere.ID;
-    //TODO: attendre le consensus (appel du thread -> va voir dans le groupe) puis exécuter la suite si le consensus est validé
-    *list = update_enchere(*list, enchere); //TODO : On les replacera
+    *list = update_enchere(*list, enchere); 
 }
 
 /**
