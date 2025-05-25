@@ -1,7 +1,7 @@
 CC = gcc
 HEADERS = ./headers
 SOURCES = src
-CFLAGS = -Wall -I $(HEADERS)
+CFLAGS = -Wextra -lcrypto -lssl -pthread -I $(HEADERS)
 EXEC = AP2P
 
 SRC_FILES := $(wildcard $(SOURCES)/*.c)
@@ -16,10 +16,11 @@ run : $(EXEC)
 	./$(EXEC)
 
 $(SOURCES)/%.o: $(SOURCES)/%.c $(DEPS)
-	$(CC) -c -o $@ $< $(CFLAGS)
+	$(CC) -c $< -o $@ $(CFLAGS)
 
 $(EXEC): $(OBJ)
-	$(CC) -o $@ $^ $(CFLAGS)
+	$(CC) $^ -o $@ $(CFLAGS)
 
 clean:
 	rm -f $(EXEC) $(SOURCES)/*.o
+	rm -f *.pem
