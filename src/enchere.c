@@ -71,7 +71,11 @@ int select_code10(int sock_udp_send, struct enchere_list **list, u_int16_t id, u
         select = read_select(sock_read_auction, T1);
         if(select == -1) return -1;
         if(select == 0)
+        {
             sent = send_message(sock_udp_send, code9, &adrsend);
+            if(sent < 0)
+                perror("select_code10:send");
+        }
         else 
         {
             struct sockaddr_in6 peer;
@@ -140,14 +144,16 @@ void recv_code9(u_int16_t id, struct enchere_list *list, struct enchere enchere,
     printf("-------------------------------\n");
     if(enchere.ID_superviseur == id){       //vérifie si le réceptionneur est bien le superviseur de l'enchère
         struct enchere *enchere_s = search_enchere(list, enchere.NUMV);
-        struct sockaddr_in6 adrsend = get_group_address_in6addr(adresse, port); 
+        struct sockaddr_in6 adrsend = get_group_address_in6addr(adresse, port);
         if(consensus == 1){
             struct message code14 = get_code14(enchere.ID, enchere.NUMV, enchere.PRIX);
             send_message(sock_udp_send, code14, &adrsend);
         }
         else if(enchere_s->PRIX < enchere.PRIX){     
             struct message code10 = get_code10(enchere.ID, enchere.NUMV, enchere.PRIX);
+            pthread_t thread = init_listening_on_validations_thread(&sock_udp_send);
             send_message(sock_udp_send, code10, &adrsend);
+            pthread_join(thread, NULL);
         }else{
             struct message code15 = get_code15(enchere.ID, enchere.NUMV, enchere.PRIX);
             send_message(sock_udp_send, code15, &adrsend);
@@ -167,6 +173,7 @@ struct message get_code10(u_int16_t id, u_int32_t numv, u_int32_t prix)
 void recv_code10(struct enchere_list **list, struct enchere enchere)
 {
     *list = update_enchere(*list, enchere); 
+    printf("PRIX MODIFIE\n");
 }
 
 /**

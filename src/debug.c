@@ -80,13 +80,3 @@ void print_peerinfo_list(struct peer_info_list *list)
         list = list->next;
     }
 }
-
-void print_buffer_binary(const unsigned char *buffer, int length) {
-    for (int i = 0; i < length; i++) {
-        for (int bit = 7; bit >= 0; bit--) {
-            printf("%d", (buffer[i] >> bit) & 1);
-        }
-        printf(" ");  // Espace entre chaque octet pour lisibilité
-    }
-    printf("\n");
-}

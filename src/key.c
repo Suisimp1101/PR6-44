@@ -233,12 +233,8 @@ int verify(EVP_PKEY *pubkey, char *msg, u_int8_t lmess, char *sig, u_int8_t slen
 		goto err;
 	}
 
-	if(1 == EVP_DigestVerify(mdctx, (unsigned char *)sig, slen, (unsigned char *)msg, lmess))
-		printf("signature ok\n"); //TODO : Enlever
-	else {
-		printf("document corrompu\n");
+	if(1 != EVP_DigestVerify(mdctx, (unsigned char *)sig, slen, (unsigned char *)msg, lmess))
 		return 0;
-	}
 
 	ret = 1;
  err:

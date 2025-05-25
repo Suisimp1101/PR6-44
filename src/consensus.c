@@ -38,13 +38,13 @@ void validated_message(char *message,struct enchere_list **enchere_list, struct 
         args->idsuper = ench->ID_superviseur; 
         args->id = ench->ID;
         (*ench).thread = init_wait_T3_thread(args);
-        recv_code10(enchere_list, *ench); //On enlève l'enchère de la liste
+        struct enchere e = get_auction(mess.ID, get_ID_superviseur(*enchere_list, mess.NUMV), mess.NUMV, mess.PRIX);
+        recv_code10(enchere_list, e); //On fait la surrenchère l'enchère de la liste
     }else if(mess.CODE == 12){
         printf("La vente %d est terminée : le gagnant est l'utilisateur %d à %d$\n",mess.NUMV,mess.ID,mess.PRIX);
         atomic_store(&ench->STOP, 2); //Finir le thread 
         pthread_join((*ench).thread, NULL);
         *enchere_list = remove_enchere(*enchere_list, mess.NUMV);
-        //TODO : Finir l'enchère
     }else if(mess.CODE == 13){
         atomic_store(&ench->STOP, 2); //Finir le thread
         pthread_join((*ench).thread, NULL);
@@ -108,7 +108,7 @@ int send_code20(int socket, u_int16_t id, char *message, size_t slen , unsigned 
     return sent;
 }
 
-int read_consensus(int reading_sock, u_int16_t id, struct peer_info_list *peer_list , char *message, size_t len,  char *pubkey_str){
+int read_consensus(int reading_sock, u_int16_t id, struct peer_info_list *peer_list , char *message, size_t len,  char *pubkey_str, int nb_peer){
     struct message code2 = buf_to_message(message);
     int tmp_nb = 0;
     int validations = 0;
@@ -142,7 +142,6 @@ int read_consensus(int reading_sock, u_int16_t id, struct peer_info_list *peer_l
             fflush(stdout);
             if(verify(x, code2.MESS, code2.LMESS, (char *)peer.SIGNATURE, peer.SLEN)==1){ // on verif code2 + concat
                 validations++;
-                printf("validation : %i\n", validations);
             }
         }
         tmp_nb++;
@@ -176,6 +175,5 @@ int read_consensus(int reading_sock, u_int16_t id, struct peer_info_list *peer_l
             free(message20);
         }
     }
-    printf("VALIDATION : %i\n", validations);
-    return(validations==(code2.NB+1));
+    return(validations==(nb_peer));
 }

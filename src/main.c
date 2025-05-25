@@ -144,7 +144,7 @@ void *server_tcp_thread(void *args)
 /**
  * Thread lisant en continu sur l'adresse liaison
  */
-void *listening_on_liaison_thread(void *args)
+void *listening_on_liaison_thread()
 {
     int reading_sock = join_group(ADRESSE_LIAISON, PORT_LIAISON);
     int sock_udp_send = socket(PF_INET6, SOCK_DGRAM, 0);
@@ -177,7 +177,7 @@ void *listening_on_liaison_thread(void *args)
 /**
  * Thread lisant en continu sur l'adresse enchère
  */
-void *listening_on_auction_thread(void *args)
+void *listening_on_auction_thread()
 {
     int reading_sock = join_group_in6addr(adresse_encheres, port_encheres);
     int sock_udp_send = socket(PF_INET6, SOCK_DGRAM, 0);
@@ -201,7 +201,7 @@ void *listening_on_auction_thread(void *args)
         if (i==2){
             pthread_mutex_unlock(&lock1);
             pthread_mutex_lock(&lock_peer_list);
-            if(read_consensus(reading_sock, id, peer_list, message, len, pubkey_str)==1){
+            if(read_consensus(reading_sock, id, peer_list, message, len, pubkey_str, nb_peer)==1){
                 pthread_mutex_lock(&lock_enchere_list);
                 validated_message(message,&enchere_list,&peer_list);
                 pthread_mutex_unlock(&lock_enchere_list);
@@ -226,10 +226,6 @@ void *listening_on_auction_thread(void *args)
                 recv_code9(id, enchere_list, enchere, sock_udp_send, adresse_encheres, port_encheres, access_to_consensus());
                 break;
 
-            case 10:
-                printf("RECU CODE 10\n");
-                break;
-
             case 11:    //cas: code 11
                 printf("La vente %d de l'utilisateur %d va bientôt terminer : le prix est à %d$\n",msg.NUMV,msg.ID,msg.PRIX);
                 break;
@@ -248,11 +244,11 @@ void *listening_on_auction_thread(void *args)
                 break;
 
             case 16:    //cas: code 16
-                recv_code16(msg.ID, msg.NUMV);
+                // recv_code16(msg.ID, msg.NUMV); // code erroné, non fini car erreur dans le sujet
                 break;
 
             case 17:    //cas: code 17
-                recv_code17(msg.ID, msg.NUMV);
+                // recv_code17(msg.ID, msg.NUMV); // implémentation incomplète
                 break;
         }
         free(message);
@@ -324,7 +320,6 @@ void *wait_T3_thread(void *args){
     u_int16_t idsuper = arguments->idsuper;
     for(int j=0;j<2;j++){
         for(int i=0; i < T3 ; i++){
-            printf("atomic = %i\n",atomic_load(stop));
             if(atomic_load(stop)==1) {
                 i=0;
                 j=0;
@@ -346,6 +341,10 @@ void *wait_T3_thread(void *args){
             struct message code12 = get_message(12,idgagnant,0,0,NULL,NULL,NULL,0,0,numv,prix,0);
             pthread_t read_validations = init_listening_on_validations_thread(&sock);
             int sent = send_message(sock, code12, &tmp); // on envoie le tout
+            if(sent<0){
+                close(sock);
+                perror("wait_T3_thread:send");
+            }
             pthread_join(read_validations, NULL);
         close(sock);
         return NULL;

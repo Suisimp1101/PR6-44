@@ -7,7 +7,7 @@
 #define ADRESSE_ENCHERES "ff12::4:5:6"  // adresse utilisée pour le groupe multicast encheres (qu'on récupère quand un pair forme le système d'enchères)
 #define PORT_ENCHERES 28081              // port utilisé pour le multicast liaison
 
-#define T2 1 // durée d'attente en seconde
+#define T2 3 // durée d'attente en seconde
 
 #include <openssl/ssl.h>
 #include <arpa/inet.h>

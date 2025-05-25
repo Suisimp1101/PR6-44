@@ -67,7 +67,7 @@ void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struc
         if(bid == -1){
             perror("outbid");
         }
-        int select = select_code10(sock_udp_send, list, id, numv, prix, adresse_enchere, port, pkey);
+        //select_code10(sock_udp_send, list, id, numv, prix, adresse_enchere, port, pkey);
         break;
 
     case 3:

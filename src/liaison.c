@@ -67,12 +67,14 @@ int join_auction(struct sockaddr_in6 self_ip, int *id, int *nb_peer, struct peer
             recv_code81(ssl, enchere_list);
 
             free_TLS(client_tcp, ssl, ctx);
+            close(sock_udp);
             return 1;
         }
     }
     struct sockaddr_in6 encheres = get_sockaddr_from_string(ADRESSE_ENCHERES, PORT_ENCHERES);
     *adr_encheres = encheres.sin6_addr;
     *port_encheres = encheres.sin6_port;
+    close(sock_udp);
     return 0;
 }
 
