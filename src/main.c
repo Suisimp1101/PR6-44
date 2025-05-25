@@ -160,7 +160,10 @@ void *listening_on_liaison_thread(void *args)
         socklen_t new_peer_length = sizeof(new_peer);
         struct message code3 = recv_message(reading_sock, 3, &new_peer, &new_peer_length);
         if(code3.CODE != 3)
+        {
+            ret = 0;
             continue;
+        }
         struct message code4 = get_message(4, id, 0, 0, NULL, NULL, &self_ip.sin6_addr, self_ip.sin6_port, NULL, 0, 0, 0);
         send_message(sock_udp_send, code4, &new_peer);
         ret = 0;
@@ -197,7 +200,6 @@ void *listening_on_auction_thread(void *args)
 
         if (i==2){
             pthread_mutex_unlock(&lock1);
-
             pthread_mutex_lock(&lock_peer_list);
             if(read_consensus(reading_sock, id, peer_list, message, len, pubkey_str)==1){
                 pthread_mutex_lock(&lock_enchere_list);
@@ -210,39 +212,48 @@ void *listening_on_auction_thread(void *args)
             pthread_mutex_lock(&lock1);
             sign_send_message(pkey,message,sizeof_buffer(msg.CODE),sock_udp_send,id,peer);
         }
-        struct message rec_message = buf_to_message(message);
         //TODO : prendre les codes 8, 9, 10, 11 avec un if cas par cas
         u_int16_t ID_superviseur;
         struct enchere enchere;
-        switch(rec_message.CODE){
+        switch(msg.CODE){
             case 8:      //cas: code 8
-                enchere = get_auction(rec_message.ID, rec_message.ID, rec_message.NUMV, rec_message.PRIX);
+                enchere = get_auction(msg.ID, msg.ID, msg.NUMV, msg.PRIX);
                 recv_code8(id, &enchere_list, enchere);
                 break;
                 
             case 9:     //cas: code 9
-                ID_superviseur = get_ID_superviseur(enchere_list, rec_message.NUMV);
-                enchere = get_auction(rec_message.ID, ID_superviseur, rec_message.NUMV, rec_message.PRIX);
+                ID_superviseur = get_ID_superviseur(enchere_list, msg.NUMV);
+                enchere = get_auction(msg.ID, ID_superviseur, msg.NUMV, msg.PRIX);
                 recv_code9(id, enchere_list, enchere, sock_udp_send, adresse_encheres, port_encheres, access_to_consensus());
                 break;
-            
-            case 10:    //cas: code 10
-                //TODO : déplacer dans le consensus en bas
-                ID_superviseur = get_ID_superviseur(enchere_list, rec_message.NUMV);
-                enchere = get_auction(rec_message.ID, ID_superviseur, rec_message.NUMV, rec_message.PRIX);
-                recv_code10(&enchere_list, enchere);
+
+            case 10:
+                printf("RECU CODE 10\n");
                 break;
 
             case 11:    //cas: code 11
-                printf("La vente %d de l'utilisateur %d va bientôt terminer : le prix est à %d$\n",rec_message.NUMV,rec_message.ID,rec_message.PRIX);
+                printf("La vente %d de l'utilisateur %d va bientôt terminer : le prix est à %d$\n",msg.NUMV,msg.ID,msg.PRIX);
+                break;
+
+            case 13:
+                if(id == msg.ID)
+                    init_listening_on_validations_thread(&sock_udp_send);
                 break;
 
             case 14:    //cas: code 14
-                recv_code14(rec_message.ID, rec_message.NUMV);
+                recv_code14(msg.ID, msg.NUMV);
                 break;
 
             case 15:    //cas: code 15
-                recv_code15(rec_message.ID, rec_message.NUMV);
+                recv_code15(msg.ID, msg.NUMV);
+                break;
+
+            case 16:    //cas: code 16
+                recv_code16(msg.ID, msg.NUMV);
+                break;
+
+            case 17:    //cas: code 17
+                recv_code17(msg.ID, msg.NUMV);
                 break;
         }
         free(message);
@@ -274,8 +285,11 @@ void *listening_on_validations_thread(void *args)
         else if (ret > 0)
         {
             code1 = recv_message(sock_udp, 1, NULL, NULL); //TODO : étape F
-            if(code1.CODE != 1 )
-                continue; 
+            if(code1.CODE == 9 ){       //TODO : vérifier si ça marche
+                struct sockaddr_in6 adrsend = get_group_address_in6addr(adresse_encheres, port_encheres);
+                struct message code14 = get_code14(code1.ID, code1.NUMV, code1.PRIX);
+                send_message(sock_udp, code14, &adrsend);
+            }
             if(code1.ID == id){
                 i++;
                 continue;
@@ -359,22 +373,24 @@ int main()
         show_commands();
         fgets(bufferInput, 100, stdin);
         int res_input = parse_input(bufferInput);   //résultat du contenu du parser
-        treat_parse(res_input, sock_udp_send, id, &cpt, &enchere_list, adresse_encheres, port_encheres, &sig, &lock_sig);
+        treat_parse(res_input, sock_udp_send, id, &cpt, &enchere_list, adresse_encheres, port_encheres, &sig, pkey, &lock_sig);
     }
 
     printf("Vous quittez l'enchère.\n");
-    // TODO : mettre en place un système qui met sig = 0, qui libère les ressources et arrête le programme
-    // TODO : quitter nous fait quitter toutes les listes
 
     pthread_join(serv_tcp, NULL);
     printf("SERVEUR TCP FERME CORRECTEMENT\n");
+
     pthread_join(read_liaison, NULL);
     printf("READ LIAISON FERME CORRECTEMENT\n");
+
     pthread_join(read_consensus, NULL);
     printf("SERVEUR ENCHERE FERME CORRECTEMENT\n");
+
     free_list(peer_list);
     free_enchere_list(enchere_list);
     free(INTERFACE_LOCALE);
+    EVP_PKEY_free(pkey);
+    EVP_PKEY_free(pubkey);
     return 0;
 }
-
