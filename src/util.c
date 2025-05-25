@@ -213,7 +213,7 @@ char *get_interface()
         if(!current_addr->ifa_addr) 
             continue;
 
-        if(current_addr->ifa_addr->sa_family == AF_INET6 && (current_addr->ifa_flags & IFF_MULTICAST) && !(current_addr->ifa_flags & IFF_LOOPBACK)) // TODO : pareil que le précédent
+        if(current_addr->ifa_addr->sa_family == AF_INET6 && (current_addr->ifa_flags & IFF_MULTICAST) && !(current_addr->ifa_flags & IFF_LOOPBACK))
         {
             struct sockaddr_in6 *addr = (struct sockaddr_in6 *)current_addr->ifa_addr;
             if(!IN6_IS_ADDR_LINKLOCAL(&addr->sin6_addr))
@@ -263,10 +263,10 @@ void show_commands(){
 /**
  * @returns le code du message reçu et met le message dans le buffer
  */
-u_int8_t get_code_unknown_message(char *message, int reading_sock, struct sockaddr_in6 *sender){
+u_int8_t get_code_unknown_message(char *message, size_t size, int reading_sock, struct sockaddr_in6 *sender){
     socklen_t addr_size = sizeof(struct sockaddr_in6);
-    ssize_t n = recvfrom(reading_sock, message, get_max_size(), 0, (struct sockaddr *)sender, &addr_size);
-    if (n < 0) { perror("recv"); }
+    ssize_t n = recvfrom(reading_sock, message, size, 0, (struct sockaddr *)sender, &addr_size);
+    if (n < 0) { perror("recvfrom"); }
     return *(u_int8_t *)message;
 }
 

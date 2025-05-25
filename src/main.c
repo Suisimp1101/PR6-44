@@ -7,7 +7,6 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <openssl/evp.h>
-#include <stdatomic.h>
 #include <openssl/ssl.h>
 
 #include "main.h"
@@ -39,11 +38,52 @@ u_int16_t cpt = 0; // compteur d'enchères initiées
 
 struct sockaddr_in6 self_ip; // le sockaddr_in6 de notre server tcp (= adresse perso)
 
+pthread_mutex_t lock1 = PTHREAD_MUTEX_INITIALIZER; //Mutex pour le consensus chez chaque pair
+pthread_mutex_t lock2 = PTHREAD_MUTEX_INITIALIZER; //Mutex pour le consensus chez le suerviseur
+pthread_mutex_t lock_peer_list = PTHREAD_MUTEX_INITIALIZER; // Mutex pour les accès à la liste peer_list
+pthread_mutex_t lock_enchere_list = PTHREAD_MUTEX_INITIALIZER; // Mutex pour les accès à la liste enchere_list
+pthread_mutex_t lock_sig = PTHREAD_MUTEX_INITIALIZER; // Mutex pour les accès à sig
+pthread_mutex_t lock_consensus = PTHREAD_MUTEX_INITIALIZER; // Mutex pour les accès à consensus
+
 volatile int sig = 1; // signale si le thread doit continuer de tourner
 volatile int consensus = 0; //indique si le superviseur est en phase de consensus(1) ou non(0)
 
 struct in6_addr adresse_encheres;
 u_int16_t port_encheres;
+
+/**
+ * @returns sig de façon thread-safe
+ */
+int access_to_sig()
+{
+    int x = 0;
+    pthread_mutex_lock(&lock_sig);
+    x = sig;
+    pthread_mutex_unlock(&lock_sig);
+    return x;
+}
+
+/**
+ * @returns consensus de façon thread-safe
+ */
+int access_to_consensus()
+{
+    int x = 0;
+    pthread_mutex_lock(&lock_consensus);
+    x = consensus;
+    pthread_mutex_unlock(&lock_consensus);
+    return x;
+}
+
+/**
+ * modifie consensus de façon thread-safe
+ */
+void modify_consensus(int x)
+{
+    pthread_mutex_lock(&lock_consensus);
+    consensus = x;
+    pthread_mutex_unlock(&lock_consensus);
+}
 
 /**
  * Thread représentant le serveur tcp d'un pair
@@ -53,11 +93,11 @@ void *server_tcp_thread(void *args)
 {
     int sock_tcp_server = *((int *)args);
     int ret = 0;
-    while(sig)
+    while(access_to_sig())
     {
-        while(ret <= 0 && sig)
+        while(ret <= 0 && access_to_sig())
             ret = read_select(sock_tcp_server, T4);
-        if(!sig) break;
+        if(!access_to_sig()) break;
 
         int sock_new_peer = accept(sock_tcp_server, NULL, NULL);
         if(sock_new_peer < 0) 
@@ -73,6 +113,7 @@ void *server_tcp_thread(void *args)
         struct message code5_6 = recv_message_TLS(ssl, 5); // la taille du message de code 5 est égale à celle du message de code 6
         if(code5_6.CODE == 5)
         {
+            pthread_mutex_lock(&lock_peer_list);
             struct message code50_51 = get_code50_51(&code5_6, peer_list, id); // on récupère le msg de code 50 ou 51 en fonction de code5
             send_message_TLS(ssl, code50_51);
 
@@ -80,14 +121,20 @@ void *server_tcp_thread(void *args)
             int size = send_to_list(code6, peer_list); // on envoie un message de code 6 à tous les pairs faisant partie du système d'enchères (pour ajouter le pair dans leur liste)
             if(size > 0)
                 printf("server_tcp_thread:send_to_list: %i / %i messages envoyés\n", nb_peer-size-1, nb_peer-1);
+
             int sent = send_code7(ssl, id, adresse_encheres, port_encheres, nb_peer, self_ip.sin6_addr, self_ip.sin6_port, pubkey_str, peer_list);
             if (sent < 0) printf("Erreur d'envoi du code 7");
+            pthread_mutex_unlock(&lock_peer_list);
+
+            pthread_mutex_lock(&lock_enchere_list);
             send_code81(ssl, enchere_list);
+            pthread_mutex_unlock(&lock_enchere_list);
         }
         free_TLS(sock_new_peer, ssl, ctx);
+        pthread_mutex_lock(&lock_peer_list);
         peer_list = add_peer_info(peer_list, get_peer_info_from_msg(code5_6)); // on ajoute le nouveau pair dans notre liste (qu'on reçoive un code 5 ou 6)
         nb_peer++; // on augmente le nombre de pairs actuellement dans le système
-        ret = 0;
+        pthread_mutex_unlock(&lock_peer_list);
     }
     shutdown(sock_tcp_server, SHUT_RDWR);
     close(sock_tcp_server);
@@ -133,47 +180,34 @@ void *listening_on_auction_thread(void *args)
     int sock_udp_send = socket(PF_INET6, SOCK_DGRAM, 0);
     int ret = 0;
 
-    while(sig)
+    while(access_to_sig())
     {
-        while(ret <= 0 && sig)
+        while(ret <= 0 && access_to_sig())
             ret = read_select(reading_sock, T4);
-        if(!sig) break;
+        if(!access_to_sig()) break;
 
         struct sockaddr_in6 peer;
         memset(&peer, 0, sizeof(peer));
 
-        char *message = malloc(get_max_size());
-        memset(message, 0, get_max_size());
-        u_int8_t i = get_code_unknown_message(message,reading_sock, &peer);
+        size_t le = get_max_size() + sizeof_peersign() * 3;
+        char *message = malloc(le);
+        memset(message, 0, le);
+        u_int8_t i = get_code_unknown_message(message,le, reading_sock, &peer);
         struct message msg = buf_to_message(message);
 
         if (i==2){
-            int valide = read_consensus(reading_sock, peer_list, message, len); //Considère qu'il est valide ou non
-            if(valide==1){
-                struct message code2 = buf_to_message(message); //TODO : Voir pourquoi le code vaut 0
-                struct message mess = buf_to_message(code2.MESS);
-                struct enchere *ench = search_enchere(enchere_list, mess.NUMV);
-                if(mess.CODE == 10){
-                    atomic_store(&ench->STOP, 1);
-                    pthread_join((*ench).thread, NULL);
-                    atomic_store(&ench->STOP, 0);
-                    ThreadArgs* args = malloc(sizeof(ThreadArgs));
-                    if (!args) {
-                        perror("malloc");
-                    }
-                    args->numv = ench->NUMV;
-                    args->prix = ench->PRIX;
-                    args->stop = ench->STOP;
-                    args->idsuper = ench->ID_superviseur; 
-                    args->id = ench->ID;
-                    (*ench).thread = init_wait_T3_thread(args); 
-                    //TODO : Changer la valeur du prix
-                }else if(mess.CODE == 12){ //TODO : Ne fonctionne pas
-                    printf("La vente %d est terminée : le gagnant est l'utilisateur %d à %d$\n",mess.NUMV,mess.ID,mess.PRIX);
-                    //TODO : Finir l'enchère
-                }
+            pthread_mutex_unlock(&lock1);
+
+            pthread_mutex_lock(&lock_peer_list);
+            if(read_consensus(reading_sock, id, peer_list, message, len, pubkey_str)==1){
+                pthread_mutex_lock(&lock_enchere_list);
+                validated_message(message,enchere_list);
+                pthread_mutex_unlock(&lock_enchere_list);
             } 
+            pthread_mutex_unlock(&lock_peer_list);
+
         }else if(i==10 || i==12 || i==13 || i==16 || i==18){
+            pthread_mutex_lock(&lock1);
             sign_send_message(pkey,message,sizeof_buffer(msg.CODE),sock_udp_send,id,peer);
         }
         struct message rec_message = buf_to_message(message);
@@ -189,7 +223,7 @@ void *listening_on_auction_thread(void *args)
             case 9:     //cas: code 9
                 ID_superviseur = get_ID_superviseur(enchere_list, rec_message.NUMV);
                 enchere = get_auction(rec_message.ID, ID_superviseur, rec_message.NUMV, rec_message.PRIX);
-                recv_code9(id, enchere_list, enchere, sock_udp_send, adresse_encheres, port_encheres, consensus);
+                recv_code9(id, enchere_list, enchere, sock_udp_send, adresse_encheres, port_encheres, access_to_consensus());
                 break;
             
             case 10:    //cas: code 10
@@ -222,8 +256,8 @@ void *listening_on_auction_thread(void *args)
 
 void *listening_on_validations_thread(void *args)
 {
-    consensus = 1;
-    int sock_udp = *((int *)args); 
+    modify_consensus(1);
+    int sock_udp = *((int *)args);
     int validations = 0;
     struct peer_sign_list *list = NULL;
     size_t slen = 0;
@@ -231,6 +265,8 @@ void *listening_on_validations_thread(void *args)
     int i = 0;
     struct message code1;
     memset(&code1, 0, sizeof(code1));
+    pthread_mutex_lock(&lock2);
+    printf("NBPEER : %i\n", nb_peer);
     while(i<nb_peer){
         int ret = read_select(sock_udp, T1);
         if (ret == -1)
@@ -244,7 +280,9 @@ void *listening_on_validations_thread(void *args)
                 i++;
                 continue;
             }
+            pthread_mutex_lock(&lock_peer_list);
             struct peer_info *peer = peerinfo_by_id(peer_list, code1.ID);
+            pthread_mutex_unlock(&lock_peer_list);
             if(verify(key_to_evp(peer->CLE,len), code1.MESS, code1.LMESS, code1.SIG, code1.LSIG)==1){
                 struct peer_sign info = get_peer_sign_from_msg(code1);
                 list = add_peer_sign(list, info);
@@ -253,11 +291,12 @@ void *listening_on_validations_thread(void *args)
         }
         i++;
     }
+    pthread_mutex_unlock(&lock2);
 
     sign(pkey, code1.MESS, code1.LMESS, &signature, &slen);
     send_code2(sock_udp, id, code1.MESS, code1.LMESS, slen, signature, validations, list,adresse_encheres,port_encheres);
 
-    consensus = 0;
+    modify_consensus(0);
     close(sock_udp);
     free_sign_list(list);
     return NULL;
@@ -278,7 +317,7 @@ void *wait_T3_thread(void *args){
         }
         sleep(1);
     }
-    struct message code11 = get_message(11,idsuper,0,0,NULL,NULL,NULL,0,0,numv,prix,0); //TODO : à vérifier
+    struct message code11 = get_message(11,idsuper,0,0,NULL,NULL,NULL,0,0,numv,prix,0);
     struct sockaddr_in6 tmp = get_group_address_in6addr(adresse_encheres,port_encheres);
     int sent = send_message(sock, code11, &tmp); // on envoie le tout
     if(sent<0){
@@ -315,12 +354,12 @@ int main()
     pthread_t read_liaison = init_listening_on_liaison_thread();
     pthread_t read_consensus = init_listening_on_auction_thread();
     //gestion d'entrées d'utilisateur
-    while(sig){
+    while(access_to_sig()){
         char bufferInput[100];
         show_commands();
         fgets(bufferInput, 100, stdin);
         int res_input = parse_input(bufferInput);   //résultat du contenu du parser
-        treat_parse(res_input, sock_udp_send, id, &cpt, &enchere_list, adresse_encheres, port_encheres, &sig);
+        treat_parse(res_input, sock_udp_send, id, &cpt, &enchere_list, adresse_encheres, port_encheres, &sig, &lock_sig);
     }
 
     printf("Vous quittez l'enchère.\n");

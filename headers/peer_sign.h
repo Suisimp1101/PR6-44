@@ -8,7 +8,7 @@
 struct peer_sign
 {
     u_int16_t ID;                 // identifiant
-    size_t SLEN;                  // taille de signature
+    u_int8_t SLEN;                  // taille de signature
     unsigned char *SIGNATURE;     // signature
 };
 

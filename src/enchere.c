@@ -108,7 +108,7 @@ void recv_code9(u_int16_t id, struct enchere_list *list, struct enchere enchere,
             send_message(sock_udp_send, code14, &adrsend);
         }
         else if(enchere_s->PRIX < enchere.PRIX){     
-            printf("Surrenchère acceptée !");        //debug
+            printf("Surrenchère acceptée !\n");        //debug
             struct message code10 = get_code10(enchere.ID, enchere.NUMV, enchere.PRIX);
             send_message(sock_udp_send, code10, &adrsend);
         }else{
@@ -221,6 +221,9 @@ int send_code81(SSL *ssl, struct enchere_list *enchere_list)
     return sent;
 }
 
+/**
+ * permet de récupérer la liste des enchères en cours dans le système
+ */
 void recv_code81(SSL *ssl, struct enchere_list **list)
 {
     struct message code81 = recv_message_TLS(ssl, 81);

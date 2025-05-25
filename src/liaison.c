@@ -99,18 +99,14 @@ struct message get_code50_51(struct message *code5, struct peer_info_list *peer_
  */
 struct message recv_code50_51(SSL *ssl)
 {
-    size_t size50 = sizeof_buffer(50);
-    char *code50_51_buf = malloc(size50);
+    size_t size50 = sizeof_buffer(51); // 3
+    char *code50_51_buf = malloc(size50); // malloc 3
     memset(code50_51_buf, 0, size50);
 
-    SSL_read(ssl, code50_51_buf, size50);
-    struct message code50 = buf_to_message(code50_51_buf);
-    if(code50.CODE == 50)
-        return code50;
-    SSL_read(ssl, code50_51_buf+size50, sizeof(code50.ID));
-    struct message code51 = buf_to_message(code50_51_buf);
+    SSL_read(ssl, code50_51_buf, size50); // lire 3
+    struct message code50_51 = buf_to_message(code50_51_buf);
     free(code50_51_buf);
-    return code51;
+    return code50_51;
 }
 
 /**
