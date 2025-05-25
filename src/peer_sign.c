@@ -44,7 +44,7 @@ struct peer_sign get_peer_sign_from_msg(struct message msg)
 size_t sizeof_peersign()
 {
     struct peer_sign signature;
-    return sizeof(signature.ID) + sizeof(signature.SLEN) + sizeof(signature.SIGNATURE);
+    return sizeof(signature.ID) + sizeof(signature.SLEN) + 255;
 }
 
 /**
@@ -79,16 +79,18 @@ struct peer_sign buf_to_peersign(char *buffer)
     memset(&signature, 0, sizeof(signature));
 
     int index = 0;
-    memcpy(&signature.ID, buffer + index, sizeof(signature.ID));
+    memcpy(&(signature.ID), buffer + index, sizeof(signature.ID));
     signature.ID = ntohs(signature.ID);
     index += sizeof(signature.ID);
 
     memcpy(&(signature.SLEN), buffer+index, sizeof(signature.SLEN));
     index += sizeof(signature.SLEN);
 
-    memcpy(&(signature.SIGNATURE), buffer+index, sizeof(signature.SIGNATURE));
-    index += sizeof(signature.SIGNATURE);
+    char *tmp = malloc(signature.SLEN);
 
+    memcpy(tmp, buffer+index, signature.SLEN);
+    index += signature.SLEN;
+    signature.SIGNATURE = (unsigned char *)tmp;
     return signature;
 }
 
@@ -123,6 +125,7 @@ struct peer_sign_list *add_peer_sign(struct peer_sign_list *list, struct peer_si
 }
 /**
  * Concatène list2 à la fin de list1
+ * @returns la liste concaténée
  */
 struct peer_sign_list *concat_peer_sign_list(struct peer_sign_list *list1, struct peer_sign_list *list2)
 {

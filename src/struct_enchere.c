@@ -38,6 +38,9 @@ struct enchere get_auction(u_int16_t id, u_int16_t id_s, u_int32_t numv, u_int32
     return enchere;
 }
 
+/**
+ * @returns la taille d'un struct enchère
+ */
 size_t sizeof_enchere()
 {
     struct enchere e;
@@ -288,6 +291,7 @@ struct enchere_list *buf_to_enchere_list(char *buffer, int nb)
 
 /**
  * Concatène list2 à la fin de list1
+ * @returns la liste concaténée
  */
 struct enchere_list *concat_enchere_list(struct enchere_list *list1, struct enchere_list *list2)
 {

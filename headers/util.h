@@ -4,7 +4,7 @@
 #include <arpa/inet.h>
 #include <openssl/ssl.h>
 
-#define PORT_PERSO 8082
+#define PORT_PERSO 28082
 extern char *INTERFACE_LOCALE;
 
 struct sockaddr_in6 get_sockaddr(struct in6_addr ADRESSE, int PORT);
@@ -14,7 +14,7 @@ int join_group(char *ADRESSE, int PORT);
 int join_group_in6addr(struct in6_addr ADRESSE, int PORT);
 struct sockaddr_in6 get_group_address(char *ADRESSE, int PORT);
 struct sockaddr_in6 get_group_address_in6addr(struct in6_addr ADRESSE, int PORT);
-u_int8_t get_code_unknown_message(char *message , int reading_sock, struct sockaddr_in6 *sender);
+u_int8_t get_code_unknown_message(char *message, size_t size, int reading_sock, struct sockaddr_in6 *sender);
 struct sockaddr_in6 *init_self_ip();
 char *get_interface();
 int read_select(int read_sock, int seconds);

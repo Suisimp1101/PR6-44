@@ -3,13 +3,17 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
+#include <pthread.h>
 
 #include "enchere.h"
 #include "parser.h"
 #include "struct_enchere.h"
 #include "util.h" 
 
-
+/**
+ * Parser de l'entrée de l'utilisateur.
+ * @returns un entier en fonction de l'entrée reçue
+ */
 int parse_input(char *buffer)   //lit les entrées dans le terminal
 {
     if(strcmp(buffer,"commencer\n") == 0) {
@@ -26,7 +30,10 @@ int parse_input(char *buffer)   //lit les entrées dans le terminal
 
 }
 
-void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struct enchere_list **list, struct in6_addr adresse_enchere, u_int16_t port, volatile int *sig)
+/**
+ * Fonction qui traite l'entrée de l'utilisateur en fonction de l'entier renvoyé par le parser
+ */
+void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struct enchere_list **list, struct in6_addr adresse_enchere, u_int16_t port, volatile int *sig, pthread_mutex_t *sig_lock)
 {
     u_int32_t prix;
     u_int32_t numv;
@@ -53,7 +60,7 @@ void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struc
         numv = ask_numv(*list);
         if((int)numv == -1){
             printf("retour en arrière\n");      //debug
-            treat_parse(2, sock_udp_send, id, cpt, list, adresse_enchere, port, sig);
+            treat_parse(2, sock_udp_send, id, cpt, list, adresse_enchere, port, sig, sig_lock);
             break;
         }
         int bid = outbid(sock_udp_send, id, numv, prix, adresse_enchere, port);
@@ -63,7 +70,9 @@ void treat_parse(int res, int sock_udp_send, u_int16_t id, u_int16_t *cpt, struc
         break;
 
     case 3:
+        pthread_mutex_lock(sig_lock);
         *sig = 0;
+        pthread_mutex_unlock(sig_lock);
         if(send_code13(sock_udp_send, id, adresse_enchere, port) < 0) perror("treat_parser:send_code13");
         break;
 

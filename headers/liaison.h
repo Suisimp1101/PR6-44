@@ -2,10 +2,10 @@
 #define LIAISON_H
 
 #define ADRESSE_LIAISON "ff12::1:2:3"   // adresse utilisée pour le groupe multicast liaison
-#define PORT_LIAISON 8080               // port utilisé pour le multicast liaison
+#define PORT_LIAISON 28080               // port utilisé pour le multicast liaison
 
 #define ADRESSE_ENCHERES "ff12::4:5:6"  // adresse utilisée pour le groupe multicast encheres (qu'on récupère quand un pair forme le système d'enchères)
-#define PORT_ENCHERES 8081              // port utilisé pour le multicast liaison
+#define PORT_ENCHERES 28081              // port utilisé pour le multicast liaison
 
 #define T2 1 // durée d'attente en seconde
 

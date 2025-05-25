@@ -135,6 +135,7 @@ struct peer_info_list *add_peer_info(struct peer_info_list *list, struct peer_in
 
 /**
  * Concatène list2 à la fin de list1
+ * @returns la liste concaténée
  */
 struct peer_info_list *concat_peer_info_list(struct peer_info_list *list1, struct peer_info_list *list2)
 {
@@ -215,15 +216,16 @@ int send_to_list(struct message msg, struct peer_info_list *list)
         {
             perror("send_to_list:connect");
             errors++;
+            close(sockfd);
+            list = list->next;
             continue;
         }
         SSL_CTX *ctx;
         SSL *ssl = init_client_TLS(sockfd, &ctx);
-        if(SSL_write(ssl, buf_of_msg, size) < 0)
+        if(SSL_write(ssl, buf_of_msg, size) <= 0)
         {
             perror("send_to_list:send");
             errors++;
-            continue;
         }
         free_TLS(sockfd, ssl, ctx);
         list = list->next;
