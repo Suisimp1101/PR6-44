@@ -17,15 +17,18 @@
 
 int max_send_size = 1450; //MTU Ã  1280
 
+/**
+ * Traduit un code validé par consensus
+ */
 void validated_message(char *message,struct enchere_list **enchere_list, struct peer_info_list **peer_list){
     struct message code2 = buf_to_message(message);
-    struct message mess = buf_to_message(code2.MESS);
-    struct enchere *ench = search_enchere(*enchere_list, mess.NUMV);
+    struct message mess = buf_to_message(code2.MESS); //Message validé par consensus
+    struct enchere *ench = search_enchere(*enchere_list, mess.NUMV); //Enchère concernée
     if(mess.CODE == 10){
-        atomic_store(&ench->STOP, 1);
-        pthread_join((*ench).thread, NULL);
+        atomic_store(&ench->STOP, 1); //On relance le thread comptant le temps depuis le dernier changement de prix
+        sleep(1); //Etre sûr qu'il se rénitialise bien
         atomic_store(&ench->STOP, 0);
-        ThreadArgs* args = malloc(sizeof(ThreadArgs));
+        ThreadArgs* args = malloc(sizeof(ThreadArgs)); //Valeurs à transmettre au thread comptant
         if (!args) {
             perror("malloc");
         }
@@ -35,15 +38,15 @@ void validated_message(char *message,struct enchere_list **enchere_list, struct 
         args->idsuper = ench->ID_superviseur; 
         args->id = ench->ID;
         (*ench).thread = init_wait_T3_thread(args);
-        recv_code10(enchere_list, *ench);
+        recv_code10(enchere_list, *ench); //On enlève l'enchère de la liste
     }else if(mess.CODE == 12){
         printf("La vente %d est terminée : le gagnant est l'utilisateur %d à %d$\n",mess.NUMV,mess.ID,mess.PRIX);
-        atomic_store(&ench->STOP, 1);
+        atomic_store(&ench->STOP, 2); //Finir le thread 
         pthread_join((*ench).thread, NULL);
         *enchere_list = remove_enchere(*enchere_list, mess.NUMV);
         //TODO : Finir l'enchère
     }else if(mess.CODE == 13){
-        atomic_store(&ench->STOP, 1);
+        atomic_store(&ench->STOP, 2); //Finir le thread
         pthread_join((*ench).thread, NULL);
         recv_code13(mess.ID, peer_list);
     }

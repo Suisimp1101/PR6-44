@@ -322,33 +322,35 @@ void *wait_T3_thread(void *args){
     atomic_int *stop = arguments->stop;
     u_int16_t idgagnant = arguments->id;
     u_int16_t idsuper = arguments->idsuper;
-    for(int i=0; i < T3 ; i++){
-        if(atomic_load(stop)) {
-            close(sock);
-            return NULL;
+    for(int j=0;j<2;j++){
+        for(int i=0; i < T3 ; i++){
+            printf("atomic = %i\n",atomic_load(stop));
+            if(atomic_load(stop)==1) {
+                i=0;
+                j=0;
+            }else if(atomic_load(stop)==1){
+                close(sock);
+                return NULL;
+            }
+            sleep(1);
         }
-        sleep(1);
-    }
-    struct message code11 = get_message(11,idsuper,0,0,NULL,NULL,NULL,0,0,numv,prix,0);
-    struct sockaddr_in6 tmp = get_group_address_in6addr(adresse_encheres,port_encheres);
-    int sent = send_message(sock, code11, &tmp); // on envoie le tout
-    if(sent<0){
+        struct sockaddr_in6 tmp = get_group_address_in6addr(adresse_encheres,port_encheres);
+        if(j==0){
+            struct message code11 = get_message(11,idsuper,0,0,NULL,NULL,NULL,0,0,numv,prix,0);
+            int sent = send_message(sock, code11, &tmp); // on envoie le tout
+            if(sent<0){
+                close(sock);
+                perror("wait_T3_thread:send");
+            }
+        }else{
+            struct message code12 = get_message(12,idgagnant,0,0,NULL,NULL,NULL,0,0,numv,prix,0);
+            pthread_t read_validations = init_listening_on_validations_thread(&sock);
+            int sent = send_message(sock, code12, &tmp); // on envoie le tout
+            pthread_join(read_validations, NULL);
         close(sock);
-        perror("wait_T3_thread:send");
-    }
-    for(int i=0; i < T3 ; i++){
-        if(atomic_load(stop)) {
-            close(sock);
-            return NULL;
+        return NULL;
         }
-        sleep(1);
     }
-    struct message code12 = get_message(12,idgagnant,0,0,NULL,NULL,NULL,0,0,numv,prix,0);
-    pthread_t read_validations = init_listening_on_validations_thread(&sock);
-    sent = send_message(sock, code12, &tmp); // on envoie le tout
-
-    pthread_join(read_validations, NULL);
-    close(sock);
     return NULL;
 }
 
