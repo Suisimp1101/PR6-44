@@ -17,10 +17,10 @@
 
 int max_send_size = 1450; //MTU Ã  1280
 
-void validated_message(char *message,struct enchere_list *enchere_list, struct peer_info_list *peer_list){
+void validated_message(char *message,struct enchere_list **enchere_list, struct peer_info_list **peer_list){
     struct message code2 = buf_to_message(message);
     struct message mess = buf_to_message(code2.MESS);
-    struct enchere *ench = search_enchere(enchere_list, mess.NUMV);
+    struct enchere *ench = search_enchere(*enchere_list, mess.NUMV);
     if(mess.CODE == 10){
         atomic_store(&ench->STOP, 1);
         pthread_join((*ench).thread, NULL);
@@ -31,16 +31,21 @@ void validated_message(char *message,struct enchere_list *enchere_list, struct p
         }
         args->numv = ench->NUMV;
         args->prix = ench->PRIX;
-        args->stop = ench->STOP;
+        args->stop = &ench->STOP;
         args->idsuper = ench->ID_superviseur; 
         args->id = ench->ID;
-        (*ench).thread = init_wait_T3_thread(args); 
-        //TODO : Changer la valeur du prix
+        (*ench).thread = init_wait_T3_thread(args);
+        recv_code10(enchere_list, *ench);
     }else if(mess.CODE == 12){
         printf("La vente %d est terminée : le gagnant est l'utilisateur %d à %d$\n",mess.NUMV,mess.ID,mess.PRIX);
+        atomic_store(&ench->STOP, 1);
+        pthread_join((*ench).thread, NULL);
+        *enchere_list = remove_enchere(*enchere_list, mess.NUMV);
         //TODO : Finir l'enchère
     }else if(mess.CODE == 13){
-        recv_code13(mess.ID, &peer_list);
+        atomic_store(&ench->STOP, 1);
+        pthread_join((*ench).thread, NULL);
+        recv_code13(mess.ID, peer_list);
     }
 }
 
@@ -67,7 +72,6 @@ int send_code2(int socket, u_int16_t id, char *message, u_int8_t lmess, size_t s
     if(nb_validations>3){
         send_code20(socket, id ,message ,slen ,signature ,nb_validations ,tmplist , nb_validations_message, adresse_encheres, port_encheres);
     }
-    free_sign_list(tmplist);
     free(buffer);
     return sent;
 }

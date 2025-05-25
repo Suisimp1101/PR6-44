@@ -150,11 +150,11 @@ void *listening_on_liaison_thread(void *args)
     int sock_udp_send = socket(PF_INET6, SOCK_DGRAM, 0);
     int ret = 0;
 
-    while(sig)
+    while(access_to_sig())
     {
-        while(ret <= 0 && sig)
+        while(ret <= 0 && access_to_sig())
             ret = read_select(reading_sock, T4);
-        if(!sig) break;
+        if(!access_to_sig()) break;
         struct sockaddr_in6 new_peer;
         memset(&new_peer, 0, sizeof(new_peer));
         socklen_t new_peer_length = sizeof(new_peer);
@@ -203,7 +203,7 @@ void *listening_on_auction_thread(void *args)
             pthread_mutex_lock(&lock_peer_list);
             if(read_consensus(reading_sock, id, peer_list, message, len, pubkey_str)==1){
                 pthread_mutex_lock(&lock_enchere_list);
-                validated_message(message,enchere_list,peer_list);
+                validated_message(message,&enchere_list,&peer_list);
                 pthread_mutex_unlock(&lock_enchere_list);
             } 
             pthread_mutex_unlock(&lock_peer_list);
@@ -319,11 +319,11 @@ void *wait_T3_thread(void *args){
     int sock = socket(PF_INET6, SOCK_DGRAM, 0);
     u_int32_t numv = arguments->numv;
     u_int32_t prix = arguments->prix;
-    atomic_int stop = arguments->stop;
+    atomic_int *stop = arguments->stop;
     u_int16_t idgagnant = arguments->id;
     u_int16_t idsuper = arguments->idsuper;
     for(int i=0; i < T3 ; i++){
-        if(atomic_load(&stop)) {
+        if(atomic_load(stop)) {
             close(sock);
             return NULL;
         }
@@ -337,7 +337,7 @@ void *wait_T3_thread(void *args){
         perror("wait_T3_thread:send");
     }
     for(int i=0; i < T3 ; i++){
-        if(atomic_load(&stop)) {
+        if(atomic_load(stop)) {
             close(sock);
             return NULL;
         }

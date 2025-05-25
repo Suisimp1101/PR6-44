@@ -36,7 +36,7 @@ int start_auction(int sock_udp_send, u_int16_t id, u_int16_t *cpt, u_int32_t pri
     }
     args->numv = new_enchere.NUMV;
     args->prix = new_enchere.PRIX;
-    args->stop = new_enchere.STOP;
+    args->stop = &new_enchere.STOP;
     args->idsuper = new_enchere.ID_superviseur; 
     args->id = new_enchere.ID;
     new_enchere.thread = init_wait_T3_thread(args); 
@@ -166,15 +166,6 @@ struct message get_code10(u_int16_t id, u_int32_t numv, u_int32_t prix)
 
 void recv_code10(struct enchere_list **list, struct enchere enchere)
 {
-    ThreadArgs* args = malloc(sizeof(ThreadArgs));
-    if (!args) {
-        perror("malloc");
-    }
-    args->numv = enchere.NUMV;
-    args->prix = enchere.PRIX;
-    args->stop = enchere.STOP;
-    args->idsuper = enchere.ID_superviseur; 
-    args->id = enchere.ID;
     *list = update_enchere(*list, enchere); 
 }
 

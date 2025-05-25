@@ -7,9 +7,9 @@
 typedef struct {
     u_int32_t numv;
     u_int32_t prix;
-    atomic_int stop;
+    atomic_int *stop;
     u_int16_t idsuper; 
-    u_int16_t id; 
+    u_int16_t id;
 } ThreadArgs;
 
 pthread_t init_server_tcp_thread(int *server_tcp);

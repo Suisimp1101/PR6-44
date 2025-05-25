@@ -2,7 +2,7 @@
 #define MAIN_H
 
 #define T1 5 // durée d'attente en seconde
-#define T3 30
+#define T3 10
 #define T4 2
 
 int access_to_sig();
