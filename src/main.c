@@ -203,7 +203,7 @@ void *listening_on_auction_thread(void *args)
             pthread_mutex_lock(&lock_peer_list);
             if(read_consensus(reading_sock, id, peer_list, message, len, pubkey_str)==1){
                 pthread_mutex_lock(&lock_enchere_list);
-                validated_message(message,enchere_list);
+                validated_message(message,enchere_list,peer_list);
                 pthread_mutex_unlock(&lock_enchere_list);
             } 
             pthread_mutex_unlock(&lock_peer_list);
@@ -277,7 +277,6 @@ void *listening_on_validations_thread(void *args)
     struct message code1;
     memset(&code1, 0, sizeof(code1));
     pthread_mutex_lock(&lock2);
-    printf("NBPEER : %i\n", nb_peer);
     while(i<nb_peer){
         int ret = read_select(sock_udp, T1);
         if (ret == -1)

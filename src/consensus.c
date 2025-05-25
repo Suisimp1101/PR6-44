@@ -11,12 +11,13 @@
 #include "key.h"
 #include "struct_enchere.h"
 #include "thread.h"
+#include "enchere.h"
 
 #include "debug.h"
 
 int max_send_size = 1450; //MTU Ã  1280
 
-void validated_message(char *message,struct enchere_list *enchere_list){
+void validated_message(char *message,struct enchere_list *enchere_list, struct peer_info_list *peer_list){
     struct message code2 = buf_to_message(message);
     struct message mess = buf_to_message(code2.MESS);
     struct enchere *ench = search_enchere(enchere_list, mess.NUMV);
@@ -38,6 +39,8 @@ void validated_message(char *message,struct enchere_list *enchere_list){
     }else if(mess.CODE == 12){
         printf("La vente %d est terminée : le gagnant est l'utilisateur %d à %d$\n",mess.NUMV,mess.ID,mess.PRIX);
         //TODO : Finir l'enchère
+    }else if(mess.CODE == 13){
+        recv_code13(mess.ID, &peer_list);
     }
 }
 
@@ -55,7 +58,6 @@ int send_code2(int socket, u_int16_t id, char *message, u_int8_t lmess, size_t s
     for(int i=0;i<3;i++){
         if (tmplist == NULL){break;}
         struct peer_sign q = tmplist->peer;
-        printf("SIGN : id : %i, lsig : %i\n", q.ID, q.SLEN);
         peersign_to_buf(q, buffer+size);
         size += sizeof_peersign();
         tmplist = tmplist->next;
@@ -86,7 +88,8 @@ int send_code20(int socket, u_int16_t id, char *message, size_t slen , unsigned 
     for(int i=0;i<nb_validations_message;i++){
         if (tmplist == NULL){break;}
         struct peer_sign q = tmplist -> peer;
-        size += peersign_to_buf(q, buffer+size);
+        peersign_to_buf(q, buffer+size);
+        size += sizeof_peersign();
         tmplist = tmplist -> next;
     }
     struct sockaddr_in6 adr = get_group_address_in6addr(adresse_encheres,port_encheres);
@@ -105,7 +108,6 @@ int read_consensus(int reading_sock, u_int16_t id, struct peer_info_list *peer_l
     if(id == code2.ID)
     {
         if(verify(key_to_evp(pubkey_str,len), code2.MESS, code2.LMESS, (char *)code2.SIG, code2.LSIG)==1) validations++;
-        printf("OK1\n");
     }
     else
     {
@@ -113,38 +115,28 @@ int read_consensus(int reading_sock, u_int16_t id, struct peer_info_list *peer_l
         if(verify(key_to_evp(search->CLE, len), code2.MESS, code2.LMESS, (char *)code2.SIG, code2.LSIG)==1){
             validations++;
         }
-        printf("OK2\n");
     }
     
     tmp_nb++;
     for(int i=0;i<3;i++){
-        // printf("1 : %i\n", i);
         if(i==code2.NB){
             break;
         }
-        // printf("2 : %i\n", i);
         struct peer_sign peer = buf_to_peersign(message+i*(sizeof_peersign())+sizeof_buffer(2));
-        // printf("3 : %i\n", i);
         struct peer_info *search = peerinfo_by_id(peer_list, peer.ID);
-        // printf("PEERID : %i, ID : %i\n", peer.ID, id);
         if(peer.ID == id)
         {
             if(verify(key_to_evp(pubkey_str,len), code2.MESS, code2.LMESS, (char *)peer.SIGNATURE, peer.SLEN)==1)
                 validations++;
-            // printf("OK3\n");
         }
         else
         {
-            // printf("4 : %i\n", i);
             EVP_PKEY *x = key_to_evp(search->CLE, len);
-            // printf("5 : %i\n", i);
-            // fwrite(search->CLE, 1, len, stdout);
             fflush(stdout);
             if(verify(x, code2.MESS, code2.LMESS, (char *)peer.SIGNATURE, peer.SLEN)==1){ // on verif code2 + concat
                 validations++;
                 printf("validation : %i\n", validations);
             }
-            // printf("6 : %i\n", i);
         }
         tmp_nb++;
     }
@@ -153,11 +145,11 @@ int read_consensus(int reading_sock, u_int16_t id, struct peer_info_list *peer_l
         if(ret==-1){
             perror("read_consensus:select");
         }else if(ret>0){
-            char *message20 = malloc(1400);
-            memset(message20, 0, 1400);
-            ssize_t n = recv(reading_sock, message20, 1400, 0);
+            char *message20 = malloc(max_send_size);
+            memset(message20, 0, max_send_size);
+            ssize_t n = recv(reading_sock, message20, max_send_size, 0);
             if (n < 0) { perror("recvfrom"); }
-            struct message code20 = buf_to_message(message);
+            struct message code20 = buf_to_message(message20);
             for(int i=0;i<code20.NB;i++){
                 struct peer_sign peer = buf_to_peersign(message20+i*(sizeof_peersign()));
                 struct peer_info *search = peerinfo_by_id(peer_list, peer.ID);
